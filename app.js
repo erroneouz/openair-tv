@@ -422,8 +422,8 @@ function renderSettings() {
   <section><h2>Countries</h2><p class="meta">${CAT.countries.length - s.hideC.length} of ${CAT.countries.length} shown.${s.lang === 'eng' ? ' Tick "all languages" to add a country\'s channels in every language.' : ''}</p>
    <div class="btns"><input type="search" id="cf" placeholder="Filter countries" aria-label="Filter countries"><button class="btn sec" data-all="1">Show all</button><button class="btn sec" data-all="0">Hide all</button></div>
    <div class="clist">${ctys.map(c => `<div class="cl" data-n="${esc(c.n.toLowerCase())}"><label><input type="checkbox" data-hc="${esc(c.c)}"${s.hideC.includes(c.c) ? '' : ' checked'}> ${esc(c.f)} ${esc(c.n)}</label>${s.lang === 'eng' ? `<label class="al"><input type="checkbox" data-al="${esc(c.c)}"${s.addC.includes(c.c) ? ' checked' : ''}> all languages</label>` : ''}<small>${n[c.c] || 0}</small></div>`).join('')}</div></section>
-  <section><h2>This device</h2><p class="meta">Detected: ${esc(Device.label)}. Performance: ${esc({ low: 'light mode', mid: 'standard', high: 'full' }[Device.tier])}${Device.saveData ? ', data saver on' : ''}. Video: ${D.preferNative ? 'built-in player' : 'hls.js'}.</p>
-   <p class="meta">Using: ${esc([D.hoverPreview && 'hover previews', D.heroVideo && 'billboard video', D.spatialNav && 'TV remote navigation', Device.can.pip && 'picture in picture', Device.can.airplay && 'AirPlay', Device.can.googleCast && 'Google Cast with phone remote', Device.can.wakeLock && 'screen stays on while watching', Device.can.mediaSession && 'lock-screen controls', Device.can.share && 'share sheet'].filter(Boolean).join(', ') || 'basic playback')}.</p>
+  <section><h2>This device</h2><p class="meta">Detected: ${esc(Device.label)}. Performance: ${esc({ low: 'light mode', mid: 'standard', high: 'full' }[Device.tier])}${Device.saveData ? ', data saver on' : ''}. Video: ${D.preferNative ? "device's own player" : 'web player'}.</p>
+   <p class="meta">Using: ${esc([D.hoverPreview && 'hover previews', D.heroVideo && 'billboard video', D.spatialNav && 'TV remote navigation', Device.can.pip && 'picture in picture', (Device.can.airplay || Device.can.googleCast) && 'cast to a TV', Device.can.googleCast && 'remote on this device while casting', Device.can.wakeLock && 'screen stays on while watching', Device.can.mediaSession && 'lock-screen controls', Device.can.share && 'share sheet'].filter(Boolean).join(', ') || 'basic playback')}.</p>
    <div class="btns"><select data-dev="type" aria-label="Device type">${opt('', `Automatic (${{ phone: 'phone', tablet: 'tablet', desktop: 'computer', tv: 'TV' }[Device.detected]})`, !Device.override.type)}${[['phone', 'Phone'], ['tablet', 'Tablet'], ['desktop', 'Computer'], ['tv', 'TV']].map(([v, t]) => opt(v, t, Device.override.type === v)).join('')}</select>
    <select data-dev="saver" aria-label="Data saver">${opt('', 'Data saver: automatic', !Device.override.saver)}${opt('on', 'Data saver: on', Device.override.saver === 'on')}${opt('off', 'Data saver: off', Device.override.saver === 'off')}</select></div></section>
   <section><h2>Recommendations</h2><p class="meta">Everything OpenAir learns stays in this browser. ${Object.keys(st.plays).length} channels watched, ${Object.keys(st.rate).length} rated.</p>
@@ -484,7 +484,7 @@ $('#main').addEventListener('click', e => {
   $('#modal').dataset.id = id; $('#modal').classList.remove('hide');
 });
 
-/* ---------- device integrations: lock-screen controls, wake lock, picture-in-picture, AirPlay/Cast ---------- */
+/* ---------- device integrations: lock-screen controls, wake lock, picture-in-picture, casting ---------- */
 let wake = null;
 const wakeOn = () => { if (Device.can.wakeLock && !wake && !document.hidden && P.id) navigator.wakeLock.request('screen').then(w => { wake = w; w.onrelease = () => wake = null; }).catch(() => {}); };
 const wakeOff = () => { wake?.release().catch(() => {}); wake = null; };
@@ -510,7 +510,7 @@ if (Device.can.pip) {
 }
 if (Device.can.airplay) {
   $('#pv').addEventListener('webkitplaybacktargetavailabilitychanged', e => $('#pcast').classList.toggle('hide', e.availability !== 'available'));
-  $('#pcast').textContent = '📺 AirPlay'; $('#pcast').onclick = () => $('#pv').webkitShowPlaybackTargetPicker();
+  $('#pcast').onclick = () => $('#pv').webkitShowPlaybackTargetPicker();
 } else if (Device.can.googleCast) {
   $('#pcast').classList.remove('hide'); $('#pcast').onclick = castStart;
   $('#castb').classList.remove('hide'); $('#castb').onclick = () => CAST.on ? openRemote() : castStart();

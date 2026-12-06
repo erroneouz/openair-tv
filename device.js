@@ -1,5 +1,5 @@
 /* Device profile, worked out before anything else loads, so the app can run lean on weak devices
-   and switch on what each device is good at (TV remotes, AirPlay/Cast, picture-in-picture, ...).
+   and switch on what each device is good at (TV remotes, casting, picture-in-picture, ...).
    Device.type  'phone' | 'tablet' | 'desktop' | 'tv'      Device.os, Device.browser
    Device.tier  'low' | 'mid' | 'high'  (memory, CPU cores, network, data saver)
    Device.can   feature flags            Device.plan  what the app should do on this device
@@ -76,6 +76,6 @@ const Device = (() => {
   cl.add('dev-' + type, 'tier-' + tier); if (saveData) cl.add('saver'); if (reduced) cl.add('reduced');
 
   return { type, detected, os, browser, tier, saveData, slowNet, cores, mem, can, plan, hlsReady, override: ov,
-    label: `${{ phone: 'Phone', tablet: 'Tablet', desktop: 'Computer', tv: 'TV' }[type]} · ${os} · ${browser}`,
+    label: { phone: 'Phone', tablet: 'Tablet', desktop: 'Computer', tv: 'TV' }[type],
     setOverride(o) { try { localStorage.setItem('oa.device', JSON.stringify(o)); } catch {} location.reload(); } };
 })();
