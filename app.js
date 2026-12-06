@@ -128,7 +128,7 @@ function sportsTitle(lg) {
 }
 function gameCard(g) {
   const s = gState(g), t = s === 'live' ? '<span class="live">LIVE</span>' : s === 'post' ? '<span class="gdone">Earlier today</span>' : `<b>${hm(g.t)}</b>`;
-  const side = (x, k) => `<span class="gt" style="--tc:#${esc(x.c)}"><i>${esc(x.ab || x.n.slice(0, 3))}</i><span>${esc(x.n)}</span>${k ? '<small>home</small>' : ''}</span>`;
+  const side = (x, k) => `<span class="gt" style="--tc:#${esc(x.c)}">${x.lo ? `<img src="${esc(x.lo)}" alt="" loading="lazy" decoding="async">` : `<i>${esc(x.ab || x.n.slice(0, 3))}</i>`}<span>${esc(x.n)}</span>${k ? '<small>home</small>' : ''}</span>`;
   return `<button class="game ${s}" data-game="${esc(g.lg + ':' + g.id)}" aria-label="${esc(g.a.n + ' at ' + g.h.n)}">${side(g.a)}${side(g.h, 1)}<span class="gm">${t}${g.tv.length ? ` · ${esc(g.tv.join(', '))}` : ''}</span></button>`;
 }
 function sportsRows() {
