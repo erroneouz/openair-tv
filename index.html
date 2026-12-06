@@ -103,6 +103,31 @@ main.flat{margin-top:0;padding-top:84px}
 #who input{background:var(--bg2);border:1px solid #fff4;border-radius:6px;padding:10px;font:16px Outfit;color:var(--ink)}
 #toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink);color:#000;padding:10px 18px;border-radius:6px;z-index:90;font-weight:600}
 #load{position:fixed;inset:0;z-index:80;background:var(--bg);display:grid;place-items:center;text-align:center}
+/* Top 10, previews, settings, guide */
+.track.top{gap:4px}.tn{flex:0 0 auto;display:flex;align-items:flex-end;scroll-snap-align:start}
+.num{font-size:clamp(90px,11vw,160px);font-weight:800;line-height:.8;color:var(--bg);-webkit-text-stroke:3px #8a8a96;margin-right:-14px;letter-spacing:-8px}
+.tn .tile{flex:0 0 clamp(120px,13vw,190px);aspect-ratio:2/3}
+.hv,#mv{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .6s;background:#000}
+.hv.on{opacity:1}
+#mv{position:relative;display:block;aspect-ratio:16/9;height:auto;margin:-24px -24px 16px;width:calc(100% + 48px);border-radius:10px 10px 0 0}#mv.on{opacity:1}
+.set{display:grid;gap:26px;padding:0 max(4vw,16px);max-width:900px}
+.set h2{font-size:20px;margin:0 0 4px}.set select,#gsel,#cf{background:var(--bg2);color:var(--ink);border:1px solid #fff4;border-radius:6px;padding:10px;font:16px Outfit;min-height:44px;max-width:100%}
+.sw{display:flex;gap:10px;align-items:center;min-height:44px}.sw input{width:22px;height:22px;accent-color:var(--acc)}
+.chips.flat{padding:0}
+.clist{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(210px,100%),1fr));gap:2px 14px;margin-top:12px;max-height:420px;overflow:auto}
+.clist label{display:flex;gap:8px;align-items:center;min-height:40px}.clist small{color:var(--mute);margin-left:auto}.clist input{accent-color:var(--acc);width:18px;height:18px}
+.epg{--ew:clamp(120px,18vw,210px);position:relative;overflow:auto;max-height:calc(100vh - 210px);margin:0 max(4vw,16px);border-radius:8px;background:var(--bg2)}
+.er{display:flex;width:max-content;border-bottom:1px solid #ffffff12}
+.en{position:sticky;left:0;z-index:2;flex:0 0 var(--ew);width:var(--ew);display:flex;align-items:center;gap:8px;padding:6px 10px;background:var(--bg2);border:0;text-align:left;min-height:56px;font-size:14px}
+.en img{width:40px;height:28px;object-fit:contain}.en span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.et{position:relative;height:56px}
+.eh{position:sticky;top:0;z-index:3;background:var(--bg)}.eh .et{height:30px}.eh .en{min-height:30px;background:var(--bg);z-index:4}
+.eh .et span{position:absolute;top:6px;font-size:13px;color:var(--mute);padding-left:4px;border-left:1px solid #fff3}
+.pg{position:absolute;top:4px;bottom:4px;background:var(--card);border:0;border-radius:4px;padding:4px 8px;text-align:left;overflow:hidden;display:flex;flex-direction:column;justify-content:center}
+.pg b{font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pg small{color:var(--mute);font-size:12px}
+.pg b,.pg small{position:sticky;left:calc(var(--ew) + 6px)}
+.pg.on{background:#3a2418;box-shadow:inset 3px 0 var(--acc)}.pg:hover{background:#34343f}
+#nowl{position:absolute;top:0;width:2px;background:var(--acc);z-index:1;pointer-events:none}
 @media(max-width:600px){#nav{display:none}#hero{height:62vh}#hero .txt{bottom:16%}main{margin-top:-40px}.btn{padding:10px 16px;font-size:16px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
@@ -114,8 +139,8 @@ main.flat{margin-top:0;padding-top:84px}
 <form id="addf" class="hide" style="margin-top:22px;display:flex;gap:8px;justify-content:center"><input id="addn" maxlength="16" placeholder="Profile name" aria-label="Profile name"><button class="btn play">Add</button></form></div></div>
 
 <header id="bar"><a class="logo" href="#home">Open<span>Air</span></a>
-<nav id="nav"><a href="#home" data-r="home">Home</a><a href="#countries" data-r="countries">Countries</a><a href="#categories" data-r="categories">Categories</a><a href="#mylist" data-r="mylist">My List</a></nav>
-<div id="right"><input id="q" type="search" placeholder="Channels, countries, genres" aria-label="Search"><button class="icon" id="qb" aria-label="Search">⌕</button><button class="ava" id="me" aria-label="Switch profile"></button></div></header>
+<nav id="nav"><a href="#home" data-r="home">Home</a><a href="#countries" data-r="countries">Countries</a><a href="#categories" data-r="categories">Categories</a><a href="#guide" data-r="guide">TV guide</a><a href="#mylist" data-r="mylist">My List</a></nav>
+<div id="right"><input id="q" type="search" placeholder="Channels, countries, genres" aria-label="Search"><button class="icon" id="qb" aria-label="Search">⌕</button><a class="icon" href="#settings" aria-label="Settings" style="text-decoration:none;display:grid;place-items:center">⚙</a><button class="ava" id="me" aria-label="Switch profile"></button></div></header>
 
 <section id="hero" class="hide"><video id="hv" muted playsinline></video><div class="shade"></div>
 <div class="txt"><img class="hl" id="hlogo" alt=""><div class="why" id="hwhy"></div><h1 id="htitle"></h1><div class="meta" id="hmeta"></div>

@@ -2,14 +2,20 @@
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
 const COLORS = ['#ff7a3d', '#3d8bfd', '#22c55e', '#eab308', '#a855f7', '#ec4899'];
-let CAT, byId = {}, ctyBy = {}, catBy = {}, prof = null, st = null, home = '';
+let CAT, byId = {}, ctyBy = {}, catBy = {}, prof = null, st = null, home = '', autoHome = '', GUIDE = {}, GIDX = null, mini = null;
 
 /* ---------- storage (per viewer, per profile) ---------- */
 const store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem('oa.' + k)) ?? d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem('oa.' + k, JSON.stringify(v)); } catch {} }
 };
-const blank = () => ({ plays: {}, rate: {}, fail: {}, list: [] });
+const blank = () => ({ plays: {}, rate: {}, fail: {}, list: [], slot: {}, set: {} });
+const SET = () => Object.assign({ home: '', hideC: [], hideG: [], prev: true, sound: true, guide: '' }, st.set);
+let allCache = null;
+const visible = c => { const s = SET(); return !s.hideC.includes(c.c) && !c.g.some(g => s.hideG.includes(g)); };
+const ALL = () => allCache || (allCache = CAT.channels.filter(visible));
+const slotNow = () => ['night', 'morning', 'afternoon', 'evening'][Math.floor(new Date().getHours() / 6)];
+const hm = t => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 const save = () => prof && store.set('p.' + prof.id, st);
 const toast = t => { const e = $('#toast'); e.textContent = t; e.classList.remove('hide'); clearTimeout(toast.h); toast.h = setTimeout(() => e.classList.add('hide'), 2200); };
 
@@ -25,7 +31,7 @@ async function load() {
   for (const c of CAT.countries) ctyBy[c.c] = c;
   for (const g of CAT.categories) catBy[g.i] = g;
   const lang = (navigator.languages || [navigator.language || 'en-US']).find(l => l.includes('-')) || 'en-US';
-  home = lang.split('-').pop().toUpperCase(); if (home === 'GB') home = 'UK'; if (!ctyBy[home]) home = 'US';
+  autoHome = lang.split('-').pop().toUpperCase(); if (autoHome === 'GB') autoHome = 'UK'; if (!ctyBy[autoHome]) autoHome = 'US';
 }
 
 /* ---------- profiles ---------- */
@@ -50,7 +56,7 @@ function usePro(p) {
   prof = p; st = Object.assign(blank(), store.get('p.' + p.id, {})); store.set('last', p.id);
   const k = profiles().findIndex(x => x.id === p.id);
   $('#me').textContent = p.n[0].toUpperCase(); $('#me').style.background = COLORS[k % 6];
-  $('#who').classList.add('hide'); route();
+  home = SET().home || autoHome; allCache = null; $('#who').classList.add('hide'); loadGuide(home).then(() => { if ((location.hash || '#home') === '#home') renderHome(); }); route();
 }
 $('#me').addEventListener('click', showWho);
 
@@ -68,7 +74,7 @@ function row(title, list, sub = '') {
 $('#main').addEventListener('error', e => { const i = e.target; if (i.tagName === 'IMG') { const b = i.parentElement; i.remove(); b?.querySelector('.ini')?.removeAttribute('hidden'); } }, true);
 $('#main').addEventListener('click', e => {
   const a = e.target.closest('.arrow'); if (a) { const t = a.parentElement.querySelector('.track'); t.scrollBy({ left: (a.classList.contains('r') ? 1 : -1) * t.clientWidth * .9, behavior: 'smooth' }); return; }
-  const t = e.target.closest('.tile'); if (t) { const list = [...t.closest('.track,.grid').querySelectorAll('.tile')].map(x => x.dataset.id); play(t.dataset.id, list); return; }
+  const t = e.target.closest('.tile,.prog-cell'); if (t) { const list = [...new Set([...t.closest('.track,.grid,.epg').querySelectorAll('[data-id]')].map(x => x.dataset.id))]; play(t.dataset.id, list); return; }
   const m = e.target.closest('[data-more]'); if (m) { renderGrid.n += 60; renderGrid(); }
   const ch = e.target.closest('[data-g]'); if (ch) { renderGrid.g = ch.dataset.g; renderGrid.n = 60; renderGrid(); }
   const ct = e.target.closest('[data-c]'); if (ct) location.hash = 'country-' + ct.dataset.c;
@@ -87,11 +93,15 @@ function why(r) {
   return 'Live now';
 }
 function renderHome() {
-  const all = CAT.channels, picks = Reco.rank(all, st, byId, home, 'picks', 40);
+  const all = ALL(), picks = Reco.rank(all, st, byId, home, 'picks', 40);
   const top = picks[0]; hero(top);
   const cont = Object.entries(st.plays).filter(([id]) => byId[id]).sort((a, b) => b[1].t - a[1].t).slice(0, 20).map(e => byId[e[0]]);
   const seed = Reco.lastSeed(st, byId), aff = Reco.topAffinities(st, byId);
-  let h = row('Continue watching', cont) + row('Top picks for ' + prof.n, picks.slice(1).map(r => r.c));
+  const top10 = all.filter(c => c.c === home).map(c => ({ c, q: Reco.quality(c) + (guideFor(c) ? .3 : 0) - .6 * (st.fail[c.i] || 0) })).sort((a, b) => b.q - a.q).slice(0, 10).map(x => x.c);
+  let h = row('Continue watching', cont) + rowTop('Top 10 in ' + (ctyBy[home]?.n || 'your country') + ' today', top10) + row('Top picks for ' + prof.n, picks.slice(1).map(r => r.c));
+  const fresh = all.filter(c => c.a && Date.now() - Date.parse(c.a) < 14 * 864e5);
+  h += row('New on OpenAir', Reco.rank(fresh, st, byId, home, 'rank', 30).map(r => r.c), 'added in the last 14 days');
+  h += personalRows(all, aff);
   if (seed) h += row('Because you watched ' + seed.n, Reco.similar(seed, all, st));
   if (st.list.length) h += row('My List', st.list.map(i => byId[i]).filter(Boolean));
   const homeList = Reco.rank(all.filter(c => c.c === home), st, byId, home, 'rank', 30).map(r => r.c);
@@ -103,8 +113,23 @@ function renderHome() {
   h += row('Around the world', Reco.rank(all.filter(c => c.c !== home), st, byId, home, 'picks', 30).map(r => r.c));
   $('#main').innerHTML = h;
 }
+function personalRows(all, aff) {
+  let h = ''; const sl = slotNow(), names = { night: 'late-night', morning: 'morning', afternoon: 'afternoon', evening: 'evening' };
+  for (const g of aff.cat.slice(0, 2)) {
+    const o = st.slot[g] || {}, tot = Object.values(o).reduce((a, b) => a + b, 0), gn = (catBy[g]?.n || g).toLowerCase();
+    const cty = aff.cty.find(k => all.some(c => c.c === k && c.g.includes(g)));
+    const pool = all.filter(c => c.g.includes(g) && (!cty || c.c === cty));
+    const title = tot > 600 && (o[sl] || 0) / tot > .4 ? `Your ${names[sl]} ${gn}` : cty ? `Your ${gn} from ${ctyBy[cty]?.n}` : `Your ${gn}`;
+    h += row(title, Reco.rank(pool, st, byId, home, 'picks', 30).map(r => r.c), 'from what you watch');
+  }
+  return h;
+}
+function rowTop(title, list) {
+  if (!list.length) return '';
+  return `<section class="row"><h2>${esc(title)}<small>ranked by stream quality and uptime</small></h2><div class="shelf"><button class="arrow l" aria-label="Previous">‹</button><div class="track top">${list.map((c, k) => `<div class="tn"><span class="num">${k + 1}</span>${tile(c)}</div>`).join('')}</div><button class="arrow r" aria-label="Next">›</button></div></section>`;
+}
 function renderCountries() {
-  const n = {}; for (const c of CAT.channels) n[c.c] = (n[c.c] || 0) + 1;
+  const n = {}; for (const c of ALL()) n[c.c] = (n[c.c] || 0) + 1;
   const list = CAT.countries.slice().sort((a, b) => a.n.localeCompare(b.n));
   $('#main').innerHTML = `<h1 class="ptitle">Browse by country</h1><div class="ctry">${list.map(c => `<button data-c="${esc(c.c)}"><span class="f">${esc(c.f)}</span><span>${esc(c.n)}<small>${n[c.c] || 0} channels</small></span></button>`).join('')}</div>`;
 }
@@ -119,13 +144,13 @@ function renderGrid() {
 }
 function grid(title, base, chips, empty) { Object.assign(renderGrid, { title, base, chips, empty, g: 'all', n: 60 }); renderGrid(); }
 function renderCats() {
-  $('#main').innerHTML = `<h1 class="ptitle">Categories</h1>` + CAT.categories.map(g => row(g.n, Reco.rank(CAT.channels.filter(c => c.g.includes(g.i)), st, byId, home, 'picks', 24).map(r => r.c))).join('');
+  $('#main').innerHTML = `<h1 class="ptitle">Categories</h1>` + CAT.categories.map(g => row(g.n, Reco.rank(ALL().filter(c => c.g.includes(g.i)), st, byId, home, 'picks', 24).map(r => r.c))).join('');
 }
 function search(q) {
   q = q.trim().toLowerCase(); if (!q) { route(); return; }
   const cty = CAT.countries.filter(c => c.n.toLowerCase().includes(q)).map(c => c.c);
   const cat = CAT.categories.filter(c => c.n.toLowerCase().includes(q)).map(c => c.i);
-  const hits = CAT.channels.filter(c => c.n.toLowerCase().includes(q) || cty.includes(c.c) || c.g.some(g => cat.includes(g)));
+  const hits = ALL().filter(c => c.n.toLowerCase().includes(q) || cty.includes(c.c) || c.g.some(g => cat.includes(g)));
   stopHero(); $('#hero').classList.add('hide'); $('#main').className = 'flat';
   grid(`Results for "${q}"`, hits, false, 'No channels match. Try a country or a genre, like "news".');
 }
@@ -147,16 +172,21 @@ $('#hinfo').addEventListener('click', () => hero.c && info(hero.c.i));
 /* ---------- more info ---------- */
 function info(id) {
   const c = byId[id]; if (!c) return; const inL = st.list.includes(id), r = st.rate[id] || 0;
-  $('#mcard').innerHTML = `<button class="icon x" data-x aria-label="Close">✕</button>${c.l ? `<img src="${esc(c.l)}" alt="" referrerpolicy="no-referrer">` : ''}
+  const mvKeep = $('#mv'); $('#mcard').innerHTML = `<button class="icon x" data-x aria-label="Close">✕</button>${c.l ? `<img src="${esc(c.l)}" alt="" referrerpolicy="no-referrer">` : ''}
   <h3>${esc(c.n)}</h3><div class="meta">${esc(flag(c))} ${esc(ctyBy[c.c]?.n || '')} • ${esc(c.g.map(g => catBy[g]?.n || g).join(', ') || 'General')} • ${c.s.length} stream${c.s.length > 1 ? 's' : ''}${c.s[0][2] ? ' • not 24/7' : ''}</div>
   <div class="btns"><button class="btn play" data-play>▶ Play</button><button class="btn sec" data-list>${inL ? '✓ In My List' : '+ My List'}</button></div>
   <div class="rate"><button class="btn sec" data-rate="1" aria-pressed="${r === 1}">${r === 1 ? '★ ' : ''}👍 More like this</button><button class="btn sec" data-rate="-1" aria-pressed="${r === -1}">👎 Not for me</button></div>
   ${c.w ? `<p class="meta"><a href="${esc(c.w)}" target="_blank" rel="noopener">Official website</a></p>` : ''}
   ${(st.fail[id] || 0) >= 2 ? '<p class="meta">This channel did not play for you twice, so it is hidden from rows. Playing it again resets that.</p>' : ''}`;
+  const g = guideFor(c), now = Date.now(), cur = g?.find(p => p[0] <= now && p[1] > now), nxt = g?.find(p => p[0] > now);
+  if (cur || nxt) $('#mcard').querySelector('h3').insertAdjacentHTML('afterend', `<p class="meta">${cur ? `<b>Now:</b> ${esc(cur[2])} <small>until ${hm(cur[1])}</small><br>` : ''}${nxt ? `<b>Next:</b> ${esc(nxt[2])} <small>${hm(nxt[0])}</small>` : ''}</p>`);
+  const again = $('#modal').dataset.id === id, keep = again && mvKeep;
+  $('#mcard').insertAdjacentElement('afterbegin', keep || Object.assign(document.createElement('video'), { id: 'mv', playsInline: true }));
+  if (SET().prev && !again) { const u = c.s.map(s => s[0]).find(okUrl); if (u) { stopMini(); const v = $('#mv'); v.muted = !SET().sound; attach(v, u, h => mini = h, () => v.classList.add('on'), () => {}); } }
   $('#modal').classList.remove('hide'); $('#modal').dataset.id = id; $('#mcard [data-play]').focus();
 }
 $('#modal').addEventListener('click', e => {
-  const id = $('#modal').dataset.id, close = () => $('#modal').classList.add('hide');
+  const id = $('#modal').dataset.id, close = () => { stopMini(); $('#modal').classList.add('hide'); $('#modal').dataset.id = ''; };
   if (e.target === $('#modal') || e.target.closest('[data-x]')) return close();
   if (e.target.closest('[data-play]')) { close(); return play(id, [id]); }
   if (e.target.closest('[data-list]')) { toggleList(id); return info(id); }
@@ -179,7 +209,7 @@ function attach(v, url, keep, onOk, onErr) {
 }
 let P = { hls: null, id: null, list: [], k: 0, tick: null, timer: null };
 function play(id, list) {
-  const c = byId[id]; if (!c) return; stopHero(); $('#modal').classList.add('hide');
+  const c = byId[id]; if (!c) return; stopHero(); stopMini(); stopHover(); $('#modal').classList.add('hide'); $('#modal').dataset.id = '';
   P.list = list?.length ? list : [id]; P.id = id;
   if (location.hash !== '#watch-' + id) history.replaceState(null, '', '#watch-' + id);
   $('#player').classList.remove('hide'); $('#pname').textContent = flag(c) + ' ' + c.n;
@@ -199,7 +229,7 @@ function tryStream(c, k) {
   attach(v, urls[k], h => P.hls = h, () => {
     clearTimeout(P.timer); $('#perr').classList.add('hide');
     if (st.fail[c.i]) { delete st.fail[c.i]; save(); }
-    P.tick = setInterval(() => { if (!v.paused && P.id === c.i) { st.plays[c.i].s += 5; st.plays[c.i].t = Date.now(); save(); } }, 5000);
+    P.tick = setInterval(() => { if (!v.paused && P.id === c.i) { st.plays[c.i].s += 5; st.plays[c.i].t = Date.now(); const sl = slotNow(); for (const g of c.g.length ? c.g : ['general']) { const o = st.slot[g] = st.slot[g] || {}; o[sl] = (o[sl] || 0) + 5; } save(); } }, 5000);
   }, next);
 }
 function failed(c, mixed) {
@@ -225,7 +255,7 @@ function idle() { $('#player').classList.remove('idle'); clearTimeout(idle.h); i
 ['mousemove', 'touchstart', 'keydown'].forEach(ev => $('#player').addEventListener(ev, idle));
 document.addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT') { if (e.key === 'Escape') { e.target.value = ''; e.target.blur(); route(); } return; }
-  if (!$('#modal').classList.contains('hide') && e.key === 'Escape') return $('#modal').classList.add('hide');
+  if (!$('#modal').classList.contains('hide') && e.key === 'Escape') { stopMini(); $('#modal').dataset.id = ''; return $('#modal').classList.add('hide'); }
   if ($('#player').classList.contains('hide')) { if (e.key === '/') { e.preventDefault(); openSearch(); } return; }
   const k = { Escape: closePlayer, Backspace: closePlayer, ArrowRight: () => step(1), ArrowDown: () => step(1), ArrowLeft: () => step(-1), ArrowUp: () => step(-1), ' ': () => $('#ptog').click(), m: () => $('#pmute').click(), f: () => $('#pfs').click() }[e.key];
   if (k) { e.preventDefault(); k(); }
@@ -240,18 +270,121 @@ function route() {
   if (!prof || !CAT) return;
   const h = location.hash.slice(1) || 'home';
   if (h.startsWith('watch-')) { const id = h.slice(6); if (byId[id]) { if ($('#player').classList.contains('hide') || P.id !== id) play(id, [id]); return; } }
-  closePlayer.back = h; scrollTo(0, 0);
+  closePlayer.back = h; scrollTo(0, 0); stopHover();
   const isHome = h === 'home';
   $('#hero').classList.toggle('hide', !isHome); $('#main').className = isHome ? '' : 'flat'; if (!isHome) stopHero();
   document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.r === h || (h.startsWith('country-') && a.dataset.r === 'countries') || (h.startsWith('cat-') && a.dataset.r === 'categories')));
   if (isHome) renderHome();
   else if (h === 'countries') renderCountries();
   else if (h === 'categories') renderCats();
+  else if (h === 'settings') renderSettings();
+  else if (h === 'guide') renderGuide();
   else if (h === 'mylist') grid('My List', st.list.map(i => byId[i]).filter(Boolean), false, 'Add channels with + My List and they will wait for you here.');
-  else if (h.startsWith('country-') && ctyBy[h.slice(8)]) { const c = ctyBy[h.slice(8)]; grid(c.f + ' ' + c.n, CAT.channels.filter(x => x.c === c.c), true); }
+  else if (h.startsWith('country-') && ctyBy[h.slice(8)]) { const c = ctyBy[h.slice(8)]; grid(c.f + ' ' + c.n, ALL().filter(x => x.c === c.c), true); }
   else { location.hash = 'home'; }
 }
 addEventListener('hashchange', () => { if (!location.hash.startsWith('#watch-') && !$('#player').classList.contains('hide')) { closePlayer(); return; } route(); });
+
+/* ---------- TV guide data (built daily into data/guide/CC.json) ---------- */
+const guideFor = c => GUIDE[c.c]?.ch?.[c.i] || null;
+async function loadGuide(cc) {
+  try {
+    if (!GIDX) GIDX = await (await fetch('data/guide/index.json?d=' + new Date().toDateString().replace(/ /g, ''))).json();
+    if (!cc || !GIDX[cc] || (GUIDE[cc] && Date.now() - GUIDE[cc].got < 30 * 6e4)) return GUIDE[cc] || null;
+    const g = await (await fetch(`data/guide/${cc}.json?h=${Math.floor(Date.now() / 36e5)}`)).json();
+    g.got = Date.now(); GUIDE[cc] = g; return g;
+  } catch { GIDX = GIDX || {}; return null; }
+}
+
+/* ---------- previews: hover on a tile, and inside More info ---------- */
+function stopMini() { if (mini) { mini.destroy(); mini = null; } const v = $('#mv'); if (v) { v.pause(); v.removeAttribute('src'); v.load(); } }
+let hov = { h: null, t: null, el: null };
+function stopHover() { clearTimeout(hov.t); if (hov.h) hov.h.destroy(); hov.el?.querySelector('.hv')?.remove(); hov = { h: null, t: null, el: null }; }
+$('#main').addEventListener('pointerover', e => {
+  if (e.pointerType !== 'mouse' || !SET().prev) return;
+  const t = e.target.closest('.tile'); if (!t || t === hov.el) return;
+  stopHover(); hov.el = t;
+  hov.t = setTimeout(() => {
+    const c = byId[t.dataset.id], u = c?.s.map(s => s[0]).find(okUrl); if (!u || hov.el !== t) return;
+    const v = Object.assign(document.createElement('video'), { muted: true, playsInline: true, className: 'hv' });
+    t.appendChild(v); attach(v, u, h => hov.h = h, () => v.classList.add('on'), () => v.remove());
+  }, 900);
+});
+$('#main').addEventListener('pointerout', e => { if (hov.el && !hov.el.contains(e.relatedTarget)) stopHover(); });
+
+/* ---------- settings ---------- */
+function setSet(patch) {
+  st.set = Object.assign(SET(), patch); save(); allCache = null; home = SET().home || autoHome;
+}
+function renderSettings() {
+  const s = SET(), n = {}; for (const c of CAT.channels) n[c.c] = (n[c.c] || 0) + 1;
+  const ctys = CAT.countries.slice().sort((a, b) => a.n.localeCompare(b.n));
+  const gl = Object.keys(GIDX || {}).filter(k => ctyBy[k]).sort((a, b) => ctyBy[a].n.localeCompare(ctyBy[b].n));
+  const opt = (v, t, sel) => `<option value="${esc(v)}"${sel ? ' selected' : ''}>${esc(t)}</option>`;
+  $('#main').innerHTML = `<h1 class="ptitle">Settings for ${esc(prof.n)}</h1><div class="set">
+  <section><h2>Region</h2><p class="meta">Sets the Top 10, "Live in" row and the default TV guide.</p>
+   <select data-s="home" aria-label="Region">${opt('', `Automatic (${ctyBy[autoHome]?.n || autoHome})`, !s.home)}${ctys.map(c => opt(c.c, c.f + ' ' + c.n, s.home === c.c)).join('')}</select></section>
+  <section><h2>TV guide region</h2><p class="meta">${gl.length} countries have a guide. Updated automatically every day.</p>
+   <select data-s="guide" aria-label="TV guide region">${opt('', 'Same as region', !s.guide)}${gl.map(k => opt(k, ctyBy[k].f + ' ' + ctyBy[k].n, s.guide === k)).join('')}</select></section>
+  <section><h2>Playback</h2>
+   <label class="sw"><input type="checkbox" data-s="prev"${s.prev ? ' checked' : ''}> Play previews when I hover or open a channel</label>
+   <label class="sw"><input type="checkbox" data-s="sound"${s.sound ? ' checked' : ''}> Sound in "More info" previews</label></section>
+  <section><h2>Genres</h2><p class="meta">Tap a genre to hide it everywhere: rows, search, guide and picks.</p><div class="chips flat">${CAT.categories.map(g => `<button class="chip${s.hideG.includes(g.i) ? '' : ' on'}" data-hg="${esc(g.i)}" aria-pressed="${!s.hideG.includes(g.i)}">${esc(g.n)}</button>`).join('')}</div></section>
+  <section><h2>Countries</h2><p class="meta">${CAT.countries.length - s.hideC.length} of ${CAT.countries.length} shown.</p>
+   <div class="btns"><input type="search" id="cf" placeholder="Filter countries" aria-label="Filter countries"><button class="btn sec" data-all="1">Show all</button><button class="btn sec" data-all="0">Hide all</button></div>
+   <div class="clist">${ctys.map(c => `<label data-n="${esc(c.n.toLowerCase())}"><input type="checkbox" data-hc="${esc(c.c)}"${s.hideC.includes(c.c) ? '' : ' checked'}> ${esc(c.f)} ${esc(c.n)} <small>${n[c.c] || 0}</small></label>`).join('')}</div></section>
+  <section><h2>Recommendations</h2><p class="meta">Everything OpenAir learns stays in this browser. ${Object.keys(st.plays).length} channels watched, ${Object.keys(st.rate).length} rated.</p>
+   <button class="btn sec" data-reset>Reset what OpenAir learned</button></section>
+  <section><h2>Channel list</h2><p class="meta">${CAT.channels.length.toLocaleString()} channels, built ${esc(CAT.built)} from iptv-org. Refreshed automatically every day.</p></section></div>`;
+}
+$('#main').addEventListener('change', e => {
+  const k = e.target.dataset.s;
+  if (k === 'home' || k === 'guide') { setSet({ [k]: e.target.value }); loadGuide(SET().guide || home); toast('Saved'); }
+  else if (k) { setSet({ [k]: e.target.checked }); toast('Saved'); }
+  const hc = e.target.dataset.hc;
+  if (hc) { const h = SET().hideC.filter(x => x !== hc); if (!e.target.checked) h.push(hc); setSet({ hideC: h }); }
+});
+$('#main').addEventListener('input', e => { if (e.target.id === 'cf') { const q = e.target.value.toLowerCase(); document.querySelectorAll('.clist label').forEach(l => l.hidden = !l.dataset.n.includes(q)); } });
+$('#main').addEventListener('click', e => {
+  const g = e.target.closest('[data-hg]');
+  if (g) { const h = SET().hideG.filter(x => x !== g.dataset.hg); if (g.classList.contains('on')) h.push(g.dataset.hg); setSet({ hideG: h }); g.classList.toggle('on'); g.setAttribute('aria-pressed', g.classList.contains('on')); }
+  const a = e.target.closest('[data-all]');
+  if (a) { setSet({ hideC: a.dataset.all === '1' ? [] : CAT.countries.map(c => c.c).filter(c => c !== home) }); renderSettings(); }
+  const r = e.target.closest('[data-reset]');
+  if (r) { if (r.dataset.sure) { Object.assign(st, { plays: {}, rate: {}, fail: {}, slot: {} }); save(); toast('Recommendations reset'); renderSettings(); } else { r.dataset.sure = 1; r.textContent = 'Tap again to confirm'; } }
+});
+
+/* ---------- TV guide page ---------- */
+const PX = () => innerWidth < 600 ? 3 : 5;   // pixels per minute
+async function renderGuide() {
+  const cc = SET().guide || home;
+  $('#main').innerHTML = `<h1 class="ptitle">TV guide</h1><p class="empty">Loading the guide…</p>`;
+  const g = await loadGuide(cc); if (location.hash !== '#guide') return;
+  const gl = Object.keys(GIDX || {}).filter(k => ctyBy[k]).sort((a, b) => ctyBy[a].n.localeCompare(ctyBy[b].n));
+  const sel = `<select id="gsel" aria-label="Guide region">${gl.map(k => `<option value="${esc(k)}"${k === cc ? ' selected' : ''}>${esc(ctyBy[k].f + ' ' + ctyBy[k].n)}</option>`).join('')}</select>`;
+  const chans = g ? Reco.rank(ALL().filter(c => c.c === cc && g.ch[c.i]), st, byId, home, 'rank', 250).map(r => r.c) : [];
+  if (!chans.length) { $('#main').innerHTML = `<h1 class="ptitle">TV guide</h1><div class="chips">${sel}</div><p class="empty">No guide for ${esc(ctyBy[cc]?.n || cc)} yet. Pick another region; the list grows as the daily update matches more channels.</p>`; return; }
+  const px = PX(), T0 = Math.floor(Date.now() / 18e5) * 18e5 - 18e5, T1 = T0 + 12 * 36e5, W = (T1 - T0) / 6e4 * px;
+  const x = t => Math.max(0, (t - T0) / 6e4 * px);
+  let ticks = ''; for (let t = T0; t < T1; t += 18e5) ticks += `<span style="left:${x(t)}px">${hm(t)}</span>`;
+  const rows = chans.map(c => {
+    const ps = g.ch[c.i].filter(p => p[1] > T0 && p[0] < T1).map(p => { const l = x(p[0]), w = Math.max(px * 5, x(Math.min(p[1], T1)) - l); const on = p[0] <= Date.now() && p[1] > Date.now();
+      return `<button class="pg${on ? ' on' : ''}" style="left:${l}px;width:${w - 3}px" data-pg="${esc(c.i)}|${p[0]}" title="${esc(p[2])}"><b>${esc(p[2])}</b><small>${hm(p[0])}</small></button>`; }).join('');
+    return `<div class="er"><button class="en prog-cell" data-id="${esc(c.i)}">${c.l ? `<img src="${esc(c.l)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}<span>${esc(c.n)}</span></button><div class="et" style="width:${W}px">${ps}</div></div>`;
+  }).join('');
+  $('#main').innerHTML = `<h1 class="ptitle">TV guide</h1><div class="chips">${sel}<button class="btn sec" id="gnow">Now</button><span class="meta">${chans.length} channels · times in your local time · updated ${hm(g.built)}</span></div>
+  <div class="epg" id="epg"><div class="er eh"><div class="en"></div><div class="et" style="width:${W}px">${ticks}</div></div>${rows}<div id="nowl" style="left:calc(var(--ew) + ${x(Date.now())}px)"></div></div>`;
+  const ep = $('#epg'), toNow = () => ep.scrollTo({ left: x(Date.now()) - 60 * px * .25, behavior: 'smooth' }); toNow(); $('#nowl').style.height = ep.scrollHeight + 'px';
+  $('#gnow').onclick = toNow; $('#gsel').onchange = e => { setSet({ guide: e.target.value }); renderGuide(); };
+  clearInterval(renderGuide.t); renderGuide.t = setInterval(() => { const n = $('#nowl'); if (!n) return clearInterval(renderGuide.t); n.style.left = `calc(var(--ew) + ${x(Date.now())}px)`; }, 6e4);
+}
+$('#main').addEventListener('click', e => {
+  const b = e.target.closest('[data-pg]'); if (!b) return;
+  const [id, t] = b.dataset.pg.split('|'), c = byId[id], p = guideFor(c)?.find(p => p[0] === +t); if (!p) return;
+  const on = p[0] <= Date.now() && p[1] > Date.now();
+  $('#mcard').innerHTML = `<button class="icon x" data-x aria-label="Close">✕</button><div class="meta">${esc(c.n)} · ${hm(p[0])}–${hm(p[1])}${on ? ' · <span class="live">ON NOW</span>' : ''}</div><h3>${esc(p[2])}</h3>${p[3] ? `<p>${esc(p[3])}</p>` : ''}<div class="btns"><button class="btn play" data-play>▶ ${on ? 'Watch now' : 'Watch channel'}</button></div>`;
+  $('#modal').dataset.id = id; $('#modal').classList.remove('hide');
+});
 
 /* ---------- start ---------- */
 load().then(() => {

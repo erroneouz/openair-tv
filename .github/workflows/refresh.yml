@@ -1,0 +1,36 @@
+name: Refresh channels and TV guide, then publish
+on:
+  push: { branches: [main] }
+  schedule: [{ cron: '15 4 * * *' }]   # every day 04:15 UTC
+  workflow_dispatch:
+permissions: { contents: write, pages: write, id-token: write }
+concurrency: { group: pages, cancel-in-progress: false }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - name: Download iptv-org data
+        run: |
+          mkdir -p /tmp/api
+          for f in channels streams countries categories logos; do curl -sfL -o /tmp/api/$f.json https://iptv-org.github.io/api/$f.json; done
+      - name: Build channel catalog
+        run: python3 -I tools/build_data.py /tmp/api
+      - name: Build TV guides (all countries)
+        run: timeout 40m python3 -I tools/build_guide.py || echo "guide build partial"
+      - name: Keep first-seen dates (small file) in the repo
+        run: |
+          git config user.name "openair-bot"; git config user.email "actions@users.noreply.github.com"
+          git add data/first_seen.json
+          git diff --cached --quiet || (git commit -m "Daily channel refresh [skip ci]" && git push)
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: . }
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: { name: github-pages, url: '${{ steps.d.outputs.page_url }}' }
+    steps:
+      - id: d
+        uses: actions/deploy-pages@v4

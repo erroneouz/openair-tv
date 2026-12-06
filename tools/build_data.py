@@ -19,6 +19,16 @@ for c in ch:
     ss = sorted(streams[c['id']], key=lambda x: (not x[0].startswith('https'), x[2], -int((x[1] or '0p').rstrip('pi') or 0)))
     out.append({'i': c['id'], 'n': c['name'], 'c': c.get('country') or '', 'g': c.get('categories') or [],
                 'l': logo.get(c['id'], ''), 'w': c.get('website') or '', 's': ss[:4]})
+# first-seen dates: data/first_seen.json (id -> date). With no earlier file every channel is a baseline
+# (no "new" flood on the first run). Channels first seen within 30 days carry "a" (added) for the "New" row.
+today = __import__('datetime').date.today().isoformat()
+fp = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data', 'first_seen.json')
+seen = json.load(open(fp)) if os.path.exists(fp) else None
+base = seen is None; seen = seen or {}
+for o in out:
+    seen.setdefault(o['i'], '2000-01-01' if base else today)
+    if seen[o['i']] >= (__import__('datetime').date.today() - __import__('datetime').timedelta(days=30)).isoformat(): o['a'] = seen[o['i']]
+json.dump(seen, open(fp, 'w'), separators=(',', ':'), sort_keys=True)
 used = {o['c'] for o in out}
 cat = {'built': __import__('datetime').date.today().isoformat(),
        'countries': [{'c': x['code'], 'n': x['name'], 'f': x['flag'], 'l': x['languages']} for x in co if x['code'] in used],
