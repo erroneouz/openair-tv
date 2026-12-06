@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OpenAir TV</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a living-room streaming app, confident and quiet; the channels are the show.
+   IDEA: a billboard and shelves of tiles, like a cinema lobby at night.
+   PICTURE: the live hero preview and the logo tiles.
+   COLOUR and TYPE: near-black ground, white text, one ember-orange accent; Outfit.
+   LAYOUT: top bar, billboard, horizontal rows; grids for browse pages; one column under 600px. */
+:root{color-scheme:dark;--bg:#0c0c10;--bg2:#17171d;--card:#202029;--ink:#f4f4f6;--mute:#a3a3ad;--acc:#ff7a3d;--ok:#4ade80}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Outfit,system-ui,sans-serif;overflow-x:clip}
+a{color:inherit}button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,a:focus-visible,input:focus-visible,.tile:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.hide{display:none!important}
+/* top bar */
+#bar{position:fixed;inset:0 0 auto;z-index:20;display:flex;align-items:center;gap:22px;padding:12px max(4vw,16px);background:linear-gradient(#000c,#0000);transition:background .3s}
+#bar.solid{background:#0c0c10f2}
+.logo{font-weight:800;font-size:26px;letter-spacing:-.5px;color:var(--acc);text-decoration:none;white-space:nowrap}
+.logo span{color:var(--ink)}
+#nav{display:flex;gap:18px;flex-wrap:wrap}#nav a{text-decoration:none;color:var(--mute);font-size:15px}#nav a.on{color:var(--ink);font-weight:600}
+#right{margin-left:auto;display:flex;align-items:center;gap:12px}
+#q{width:0;opacity:0;transition:.25s;background:#000a;border:1px solid #fff5;border-radius:6px;padding:8px 10px;font:16px Outfit;color:var(--ink)}
+#q.open{width:min(240px,42vw);opacity:1}
+.icon{background:none;border:0;padding:8px;min-width:44px;min-height:44px;font-size:26px}
+.ava{width:36px;height:36px;border-radius:6px;display:grid;place-items:center;font-weight:800;border:0}
+/* billboard */
+#hero{position:relative;height:min(78vh,720px);min-height:420px;overflow:hidden;background:radial-gradient(120% 90% at 70% 30%,#3a1f14,#0c0c10 70%)}
+#hero video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity 1s}
+#hero video.live{opacity:.55}
+#hero .shade{position:absolute;inset:0;background:linear-gradient(90deg,#0c0c10ee 0%,#0c0c1066 45%,#0000 70%),linear-gradient(#0000 60%,var(--bg))}
+#hero .txt{position:absolute;left:max(4vw,16px);bottom:18%;max-width:min(560px,90vw)}
+#hero .hl{width:clamp(90px,14vw,150px);aspect-ratio:16/10;object-fit:contain;background:#fff1;border-radius:10px;padding:10px;margin-bottom:14px}
+#hero h1{font-size:clamp(32px,5vw,52px);line-height:1.05;margin:0 0 10px;text-wrap:balance}
+.why{color:var(--acc);font-weight:600;font-size:15px}
+.meta{color:var(--mute);font-size:15px;margin:6px 0 18px}
+.btn{border:0;border-radius:6px;padding:11px 22px;font-weight:600;font-size:17px;display:inline-flex;align-items:center;gap:8px;min-height:44px}
+.play{background:var(--ink);color:#000}.sec{background:#6d6d7a99;color:var(--ink)}
+.btns{display:flex;gap:10px;flex-wrap:wrap}
+/* rows */
+main{position:relative;z-index:2;margin-top:-90px;padding-bottom:60px}
+main.flat{margin-top:0;padding-top:84px}
+.row{margin:0 0 30px}
+.row h2{font-size:20px;margin:0 0 8px;padding:0 max(4vw,16px);font-weight:600}
+.row h2 small{color:var(--mute);font-weight:400;font-size:14px;margin-left:8px}
+.shelf{position:relative}
+.track{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;padding:10px max(4vw,16px) 26px;scrollbar-width:none;scroll-padding-inline:max(4vw,16px)}
+.track::-webkit-scrollbar{display:none}
+.arrow{position:absolute;top:10px;bottom:26px;width:max(4vw,40px);border:0;background:#000a;font-size:30px;opacity:0;transition:.2s;z-index:3}
+.shelf:hover .arrow{opacity:1}.arrow.l{left:0}.arrow.r{right:0}
+@media(hover:none){.arrow{display:none}}
+.tile{flex:0 0 clamp(150px,17vw,250px);scroll-snap-align:start;position:relative;aspect-ratio:16/9;border-radius:6px;background:var(--card);overflow:hidden;cursor:pointer;transition:transform .25s,box-shadow .25s;border:0;padding:0;text-align:left}
+.tile:hover,.tile:focus-visible{transform:scale(1.08);z-index:4;box-shadow:0 10px 30px #000c}
+.tile .bg{position:absolute;inset:0;display:grid;place-items:center;padding:14% 18% 26%}
+.tile img{max-width:100%;max-height:100%;object-fit:contain;filter:drop-shadow(0 2px 6px #0008)}
+.tile .ini{font-size:30px;font-weight:800;color:#fffc}
+.tile .cap{position:absolute;inset:auto 0 0;padding:16px 10px 6px;background:linear-gradient(#0000,#000d);font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile .badge{position:absolute;top:6px;right:6px;font-size:11px;padding:1px 6px;border-radius:3px;background:#000b;color:var(--mute)}
+.tile .prog{position:absolute;left:0;bottom:0;height:3px;background:var(--acc)}
+.tile .flag{position:absolute;top:5px;left:7px;font-size:16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(170px,44vw),1fr));gap:12px;padding:0 max(4vw,16px)}
+.grid .tile{flex:none;width:100%}
+.ptitle{padding:0 max(4vw,16px);font-size:clamp(28px,4vw,40px);margin:0 0 16px;line-height:1.1}
+.chips{display:flex;gap:8px;flex-wrap:wrap;padding:0 max(4vw,16px) 18px}
+.chip{border:1px solid #fff4;background:none;border-radius:20px;padding:6px 14px;min-height:40px;font-size:15px}
+.chip.on{background:var(--ink);color:#000}
+.ctry{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(200px,44vw),1fr));gap:10px;padding:0 max(4vw,16px)}
+.ctry button{display:flex;align-items:center;gap:10px;background:var(--bg2);border:0;border-radius:8px;padding:12px;min-height:56px;text-align:left}
+.ctry .f{font-size:28px}.ctry small{display:block;color:var(--mute)}
+.more{display:block;margin:20px auto 0}
+.empty{padding:20px max(4vw,16px);color:var(--mute)}
+/* modal + player */
+.ov{position:fixed;inset:0;z-index:50;background:#000c;display:grid;place-items:center;padding:16px}
+.card{background:var(--bg2);border-radius:10px;width:min(620px,100%);max-height:90vh;overflow:auto;padding:24px;position:relative}
+.card .x{position:absolute;top:8px;right:8px}
+.card img{width:120px;aspect-ratio:16/10;object-fit:contain;background:#fff1;border-radius:8px;padding:8px}
+.card h3{font-size:28px;margin:10px 0 4px;line-height:1.1}
+.rate{display:flex;gap:8px;margin-top:14px}
+#player{position:fixed;inset:0;z-index:60;background:#000}
+#player video{width:100%;height:100%;object-fit:contain;background:#000}
+#ptop{position:absolute;inset:0 0 auto;display:flex;align-items:center;gap:12px;padding:12px 16px;background:linear-gradient(#000d,#0000);transition:opacity .4s}
+#pbot{position:absolute;inset:auto 0 0;display:flex;align-items:center;gap:10px;padding:16px;background:linear-gradient(#0000,#000d);flex-wrap:wrap;transition:opacity .4s}
+#player.idle #ptop,#player.idle #pbot{opacity:0}
+#player.idle{cursor:none}
+#pname{font-size:20px;font-weight:600}
+#pstat{color:var(--mute);font-size:14px;margin-left:auto}
+.live{color:#fff;background:#e11d48;border-radius:3px;padding:0 6px;font-size:12px;font-weight:800}
+#perr{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:20px}
+.spin{width:54px;height:54px;border:4px solid #fff3;border-top-color:var(--acc);border-radius:50%;animation:sp 1s linear infinite}
+@keyframes sp{to{transform:rotate(1turn)}}
+/* profiles */
+#who{position:fixed;inset:0;z-index:70;background:var(--bg);display:grid;place-items:center;text-align:center;padding:20px}
+#who h2{font-size:clamp(30px,5vw,48px);font-weight:600;margin:0 0 26px}
+#profs{display:flex;gap:22px;flex-wrap:wrap;justify-content:center}
+.prof{background:none;border:0;display:grid;gap:8px;justify-items:center;color:var(--mute)}
+.prof .ava{width:clamp(84px,12vw,130px);height:clamp(84px,12vw,130px);font-size:42px;border-radius:8px;border:3px solid transparent}
+.prof:hover .ava,.prof:focus-visible .ava{border-color:var(--ink)}.prof:hover{color:var(--ink)}
+#who input{background:var(--bg2);border:1px solid #fff4;border-radius:6px;padding:10px;font:16px Outfit;color:var(--ink)}
+#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink);color:#000;padding:10px 18px;border-radius:6px;z-index:90;font-weight:600}
+#load{position:fixed;inset:0;z-index:80;background:var(--bg);display:grid;place-items:center;text-align:center}
+@media(max-width:600px){#nav{display:none}#hero{height:62vh}#hero .txt{bottom:16%}main{margin-top:-40px}.btn{padding:10px 16px;font-size:16px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div id="load"><div><div class="logo">Open<span>Air</span></div><p id="lmsg" style="color:var(--mute)">Loading the world's channels…</p></div></div>
+
+<div id="who" class="hide"><div><h2>Who's watching?</h2><div id="profs"></div>
+<form id="addf" class="hide" style="margin-top:22px;display:flex;gap:8px;justify-content:center"><input id="addn" maxlength="16" placeholder="Profile name" aria-label="Profile name"><button class="btn play">Add</button></form></div></div>
+
+<header id="bar"><a class="logo" href="#home">Open<span>Air</span></a>
+<nav id="nav"><a href="#home" data-r="home">Home</a><a href="#countries" data-r="countries">Countries</a><a href="#categories" data-r="categories">Categories</a><a href="#mylist" data-r="mylist">My List</a></nav>
+<div id="right"><input id="q" type="search" placeholder="Channels, countries, genres" aria-label="Search"><button class="icon" id="qb" aria-label="Search">⌕</button><button class="ava" id="me" aria-label="Switch profile"></button></div></header>
+
+<section id="hero" class="hide"><video id="hv" muted playsinline></video><div class="shade"></div>
+<div class="txt"><img class="hl" id="hlogo" alt=""><div class="why" id="hwhy"></div><h1 id="htitle"></h1><div class="meta" id="hmeta"></div>
+<div class="btns"><button class="btn play" id="hplay">▶ Play</button><button class="btn sec" id="hinfo">ⓘ More info</button></div></div></section>
+<main id="main"></main>
+
+<div id="modal" class="ov hide" role="dialog" aria-modal="true"><div class="card" id="mcard"></div></div>
+
+<div id="player" class="hide"><video id="pv" playsinline autoplay></video>
+<div id="perr" class="hide"></div>
+<div id="ptop"><button class="icon" id="pback" aria-label="Back">←</button><span class="live">LIVE</span><span id="pname"></span><span id="pstat"></span></div>
+<div id="pbot"><button class="btn sec" id="pprev">⏮ Prev</button><button class="btn sec" id="ptog">❚❚</button><button class="btn sec" id="pnext">Next ⏭</button>
+<button class="btn sec" id="pmute">Mute</button><button class="btn sec" id="plist">+ My List</button><button class="btn sec" id="pshare">Share</button><button class="btn sec" id="pfs" style="margin-left:auto">⛶ Full screen</button></div></div>
+<div id="toast" class="hide"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script>
+<script src="reco.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,264 @@
+{
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+const COLORS = ['#ff7a3d', '#3d8bfd', '#22c55e', '#eab308', '#a855f7', '#ec4899'];
+let CAT, byId = {}, ctyBy = {}, catBy = {}, prof = null, st = null, home = '';
+
+/* ---------- storage (per viewer, per profile) ---------- */
+const store = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem('oa.' + k)) ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('oa.' + k, JSON.stringify(v)); } catch {} }
+};
+const blank = () => ({ plays: {}, rate: {}, fail: {}, list: [] });
+const save = () => prof && store.set('p.' + prof.id, st);
+const toast = t => { const e = $('#toast'); e.textContent = t; e.classList.remove('hide'); clearTimeout(toast.h); toast.h = setTimeout(() => e.classList.add('hide'), 2200); };
+
+/* ---------- load the catalog with real progress ---------- */
+async function load() {
+  const r = await fetch('data/catalog.json');
+  const total = +r.headers.get('Content-Length') || 0, rd = r.body.getReader(), parts = [];
+  let got = 0;
+  for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length;
+    $('#lmsg').textContent = `Loading the world's channels… ${(got / 1048576).toFixed(1)} MB${total ? ' of ' + (total / 1048576).toFixed(1) : ''}`; }
+  CAT = JSON.parse(await new Blob(parts).text());
+  for (const c of CAT.channels) byId[c.i] = c;
+  for (const c of CAT.countries) ctyBy[c.c] = c;
+  for (const g of CAT.categories) catBy[g.i] = g;
+  const lang = (navigator.languages || [navigator.language || 'en-US']).find(l => l.includes('-')) || 'en-US';
+  home = lang.split('-').pop().toUpperCase(); if (home === 'GB') home = 'UK'; if (!ctyBy[home]) home = 'US';
+}
+
+/* ---------- profiles ---------- */
+function profiles() { return store.get('profiles', []); }
+function showWho() {
+  const ps = profiles();
+  $('#profs').innerHTML = ps.map((p, k) => `<button class="prof" data-p="${esc(p.id)}"><span class="ava" style="background:${COLORS[k % 6]}">${esc(p.n[0].toUpperCase())}</span>${esc(p.n)}</button>`).join('')
+    + `<button class="prof" id="addp"><span class="ava" style="background:#333">+</span>Add profile</button>`;
+  $('#who').classList.remove('hide'); stopHero();
+}
+$('#profs').addEventListener('click', e => {
+  const b = e.target.closest('.prof'); if (!b) return;
+  if (b.id === 'addp') { $('#addf').classList.remove('hide'); $('#addn').focus(); return; }
+  usePro(profiles().find(p => p.id === b.dataset.p));
+});
+$('#addf').addEventListener('submit', e => {
+  e.preventDefault(); const n = $('#addn').value.trim(); if (!n) return;
+  const ps = profiles(), p = { id: Date.now().toString(36), n }; ps.push(p); store.set('profiles', ps);
+  $('#addn').value = ''; $('#addf').classList.add('hide'); usePro(p);
+});
+function usePro(p) {
+  prof = p; st = Object.assign(blank(), store.get('p.' + p.id, {})); store.set('last', p.id);
+  const k = profiles().findIndex(x => x.id === p.id);
+  $('#me').textContent = p.n[0].toUpperCase(); $('#me').style.background = COLORS[k % 6];
+  $('#who').classList.add('hide'); route();
+}
+$('#me').addEventListener('click', showWho);
+
+/* ---------- tiles and rows ---------- */
+const flag = c => ctyBy[c.c]?.f || '';
+function tile(c) {
+  const p = st.plays[c.i], q = c.s[0][1];
+  return `<button class="tile" data-id="${esc(c.i)}" aria-label="${esc(c.n)}"><div class="bg">${c.l ? `<img loading="lazy" src="${esc(c.l)}" alt="" referrerpolicy="no-referrer">` : ''}<span class="ini"${c.l ? ' hidden' : ''}>${esc(c.n.slice(0, 2).toUpperCase())}</span></div>
+  <span class="flag">${esc(flag(c))}</span>${q ? `<span class="badge">${esc(q)}</span>` : ''}<span class="cap">${esc(c.n)}</span>${p ? `<span class="prog" style="width:${Math.min(100, 20 + p.s / 36)}%"></span>` : ''}</button>`;
+}
+function row(title, list, sub = '') {
+  if (!list.length) return '';
+  return `<section class="row"><h2>${esc(title)}${sub ? `<small>${esc(sub)}</small>` : ''}</h2><div class="shelf"><button class="arrow l" aria-label="Previous">‹</button><div class="track">${list.map(tile).join('')}</div><button class="arrow r" aria-label="Next">›</button></div></section>`;
+}
+$('#main').addEventListener('error', e => { const i = e.target; if (i.tagName === 'IMG') { const b = i.parentElement; i.remove(); b?.querySelector('.ini')?.removeAttribute('hidden'); } }, true);
+$('#main').addEventListener('click', e => {
+  const a = e.target.closest('.arrow'); if (a) { const t = a.parentElement.querySelector('.track'); t.scrollBy({ left: (a.classList.contains('r') ? 1 : -1) * t.clientWidth * .9, behavior: 'smooth' }); return; }
+  const t = e.target.closest('.tile'); if (t) { const list = [...t.closest('.track,.grid').querySelectorAll('.tile')].map(x => x.dataset.id); play(t.dataset.id, list); return; }
+  const m = e.target.closest('[data-more]'); if (m) { renderGrid.n += 60; renderGrid(); }
+  const ch = e.target.closest('[data-g]'); if (ch) { renderGrid.g = ch.dataset.g; renderGrid.n = 60; renderGrid(); }
+  const ct = e.target.closest('[data-c]'); if (ct) location.hash = 'country-' + ct.dataset.c;
+});
+$('#main').addEventListener('contextmenu', e => { const t = e.target.closest('.tile'); if (t) { e.preventDefault(); info(t.dataset.id); } });
+let press; $('#main').addEventListener('pointerdown', e => { const t = e.target.closest('.tile'); if (t && e.pointerType === 'touch') press = setTimeout(() => { press = 'long'; info(t.dataset.id); }, 550); });
+$('#main').addEventListener('pointerup', () => { if (press !== 'long') clearTimeout(press); });
+$('#main').addEventListener('click', e => { if (press === 'long') { e.stopImmediatePropagation(); press = null; } }, true);
+
+/* ---------- pages ---------- */
+const playable = c => (st.fail[c.i] || 0) < 2;
+function why(r) {
+  if (r.why === 'cat') return 'Because you watch ' + (catBy[r.c.g.find(g => g)]?.n || 'this genre');
+  if (r.why === 'cty') return 'Popular with you: ' + (ctyBy[r.c.c]?.n || '');
+  if (r.why === 'home') return 'Live in ' + (ctyBy[home]?.n || 'your country');
+  return 'Live now';
+}
+function renderHome() {
+  const all = CAT.channels, picks = Reco.rank(all, st, byId, home, 'picks', 40);
+  const top = picks[0]; hero(top);
+  const cont = Object.entries(st.plays).filter(([id]) => byId[id]).sort((a, b) => b[1].t - a[1].t).slice(0, 20).map(e => byId[e[0]]);
+  const seed = Reco.lastSeed(st, byId), aff = Reco.topAffinities(st, byId);
+  let h = row('Continue watching', cont) + row('Top picks for ' + prof.n, picks.slice(1).map(r => r.c));
+  if (seed) h += row('Because you watched ' + seed.n, Reco.similar(seed, all, st));
+  if (st.list.length) h += row('My List', st.list.map(i => byId[i]).filter(Boolean));
+  const homeList = Reco.rank(all.filter(c => c.c === home), st, byId, home, 'rank', 30).map(r => r.c);
+  h += row('Live in ' + (ctyBy[home]?.n || ''), homeList, ctyBy[home]?.f);
+  const cats = [...new Set([...aff.cat, 'news', 'movies', 'sports', 'music', 'kids', 'documentary', 'entertainment', 'series', 'animation', 'comedy'])].slice(0, 9);
+  for (const g of cats) h += row((aff.cat.includes(g) ? 'More ' : '') + (catBy[g]?.n || g), Reco.rank(all.filter(c => c.g.includes(g)), st, byId, home, 'picks', 30).map(r => r.c));
+  const ctys = [...new Set([...aff.cty.filter(c => c !== home), 'UK', 'FR', 'DE', 'IT', 'ES', 'IN', 'BR', 'JP', 'MX'])].slice(0, 6);
+  for (const k of ctys) if (ctyBy[k]) h += row('From ' + ctyBy[k].n, Reco.rank(all.filter(c => c.c === k), st, byId, home, 'rank', 30).map(r => r.c), ctyBy[k].f);
+  h += row('Around the world', Reco.rank(all.filter(c => c.c !== home), st, byId, home, 'picks', 30).map(r => r.c));
+  $('#main').innerHTML = h;
+}
+function renderCountries() {
+  const n = {}; for (const c of CAT.channels) n[c.c] = (n[c.c] || 0) + 1;
+  const list = CAT.countries.slice().sort((a, b) => a.n.localeCompare(b.n));
+  $('#main').innerHTML = `<h1 class="ptitle">Browse by country</h1><div class="ctry">${list.map(c => `<button data-c="${esc(c.c)}"><span class="f">${esc(c.f)}</span><span>${esc(c.n)}<small>${n[c.c] || 0} channels</small></span></button>`).join('')}</div>`;
+}
+function renderGrid() {
+  const g = renderGrid;
+  let list = g.base.filter(playable); if (g.g && g.g !== 'all') list = list.filter(c => c.g.includes(g.g) || (g.g === 'other' && !c.g.length));
+  list = Reco.rank(list, st, byId, home, 'rank', 1e5).map(r => r.c);
+  const cats = ['all', ...new Set(g.base.flatMap(c => c.g))].filter(Boolean);
+  $('#main').innerHTML = `<h1 class="ptitle">${esc(g.title)}</h1>${g.chips ? `<div class="chips">${cats.map(k => `<button class="chip${(g.g || 'all') === k ? ' on' : ''}" data-g="${esc(k)}">${esc(k === 'all' ? 'All' : catBy[k]?.n || k)}</button>`).join('')}</div>` : ''}
+  ${list.length ? `<div class="grid">${list.slice(0, g.n).map(tile).join('')}</div>` : `<p class="empty">${esc(g.empty || 'Nothing here yet.')}</p>`}
+  ${list.length > g.n ? `<button class="btn sec more" data-more>Show more (${list.length - g.n})</button>` : ''}`;
+}
+function grid(title, base, chips, empty) { Object.assign(renderGrid, { title, base, chips, empty, g: 'all', n: 60 }); renderGrid(); }
+function renderCats() {
+  $('#main').innerHTML = `<h1 class="ptitle">Categories</h1>` + CAT.categories.map(g => row(g.n, Reco.rank(CAT.channels.filter(c => c.g.includes(g.i)), st, byId, home, 'picks', 24).map(r => r.c))).join('');
+}
+function search(q) {
+  q = q.trim().toLowerCase(); if (!q) { route(); return; }
+  const cty = CAT.countries.filter(c => c.n.toLowerCase().includes(q)).map(c => c.c);
+  const cat = CAT.categories.filter(c => c.n.toLowerCase().includes(q)).map(c => c.i);
+  const hits = CAT.channels.filter(c => c.n.toLowerCase().includes(q) || cty.includes(c.c) || c.g.some(g => cat.includes(g)));
+  stopHero(); $('#hero').classList.add('hide'); $('#main').className = 'flat';
+  grid(`Results for "${q}"`, hits, false, 'No channels match. Try a country or a genre, like "news".');
+}
+
+/* ---------- billboard ---------- */
+let hls0;
+function stopHero() { if (hls0) { hls0.destroy(); hls0 = null; } const v = $('#hv'); v.removeAttribute('src'); v.load(); v.classList.remove('live'); }
+function hero(r) {
+  stopHero(); if (!r) return; const c = r.c; hero.c = c;
+  const hl = $('#hlogo'); hl.onerror = () => hl.hidden = true; hl.hidden = !c.l; if (c.l) hl.src = c.l;
+  $('#hwhy').textContent = why(r); $('#htitle').textContent = c.n;
+  $('#hmeta').textContent = [ctyBy[c.c]?.f + ' ' + (ctyBy[c.c]?.n || ''), c.g.map(g => catBy[g]?.n || g).join(' · '), c.s[0][1]].filter(Boolean).join('  •  ');
+  const u = c.s.map(s => s[0]).find(okUrl); if (!u) return;
+  attach($('#hv'), u, h => hls0 = h, () => $('#hv').classList.add('live'), () => {});
+}
+$('#hplay').addEventListener('click', () => hero.c && play(hero.c.i, [...document.querySelectorAll('#main .row .tile')].map(t => t.dataset.id)));
+$('#hinfo').addEventListener('click', () => hero.c && info(hero.c.i));
+
+/* ---------- more info ---------- */
+function info(id) {
+  const c = byId[id]; if (!c) return; const inL = st.list.includes(id), r = st.rate[id] || 0;
+  $('#mcard').innerHTML = `<button class="icon x" data-x aria-label="Close">✕</button>${c.l ? `<img src="${esc(c.l)}" alt="" referrerpolicy="no-referrer">` : ''}
+  <h3>${esc(c.n)}</h3><div class="meta">${esc(flag(c))} ${esc(ctyBy[c.c]?.n || '')} • ${esc(c.g.map(g => catBy[g]?.n || g).join(', ') || 'General')} • ${c.s.length} stream${c.s.length > 1 ? 's' : ''}${c.s[0][2] ? ' • not 24/7' : ''}</div>
+  <div class="btns"><button class="btn play" data-play>▶ Play</button><button class="btn sec" data-list>${inL ? '✓ In My List' : '+ My List'}</button></div>
+  <div class="rate"><button class="btn sec" data-rate="1" aria-pressed="${r === 1}">${r === 1 ? '★ ' : ''}👍 More like this</button><button class="btn sec" data-rate="-1" aria-pressed="${r === -1}">👎 Not for me</button></div>
+  ${c.w ? `<p class="meta"><a href="${esc(c.w)}" target="_blank" rel="noopener">Official website</a></p>` : ''}
+  ${(st.fail[id] || 0) >= 2 ? '<p class="meta">This channel did not play for you twice, so it is hidden from rows. Playing it again resets that.</p>' : ''}`;
+  $('#modal').classList.remove('hide'); $('#modal').dataset.id = id; $('#mcard [data-play]').focus();
+}
+$('#modal').addEventListener('click', e => {
+  const id = $('#modal').dataset.id, close = () => $('#modal').classList.add('hide');
+  if (e.target === $('#modal') || e.target.closest('[data-x]')) return close();
+  if (e.target.closest('[data-play]')) { close(); return play(id, [id]); }
+  if (e.target.closest('[data-list]')) { toggleList(id); return info(id); }
+  const r = e.target.closest('[data-rate]'); if (r) { const v = +r.dataset.rate; st.rate[id] = st.rate[id] === v ? 0 : v; if (!st.rate[id]) delete st.rate[id]; save(); toast(v > 0 ? 'Got it: more like this' : 'Got it: fewer like this'); info(id); }
+});
+function toggleList(id) { const k = st.list.indexOf(id); k < 0 ? st.list.unshift(id) : st.list.splice(k, 1); save(); toast(k < 0 ? 'Added to My List' : 'Removed from My List'); }
+
+/* ---------- player ---------- */
+const okUrl = u => !(location.protocol === 'https:' && u.startsWith('http:'));
+function attach(v, url, keep, onOk, onErr) {
+  const native = v.canPlayType('application/vnd.apple.mpegurl');
+  if (!url.includes('.m3u8') || native || !window.Hls?.isSupported()) {
+    v.src = url; v.onloadeddata = onOk; v.onerror = onErr; v.play().catch(() => {}); return;
+  }
+  const h = new Hls({ lowLatencyMode: true, manifestLoadingMaxRetry: 1, levelLoadingMaxRetry: 1 }); keep(h);
+  h.on(Hls.Events.MANIFEST_PARSED, () => v.play().catch(() => {}));
+  h.on(Hls.Events.FRAG_BUFFERED, function once() { h.off(Hls.Events.FRAG_BUFFERED, once); onOk(); });
+  h.on(Hls.Events.ERROR, (_, d) => { if (d.fatal) onErr(); });
+  h.loadSource(url); h.attachMedia(v);
+}
+let P = { hls: null, id: null, list: [], k: 0, tick: null, timer: null };
+function play(id, list) {
+  const c = byId[id]; if (!c) return; stopHero(); $('#modal').classList.add('hide');
+  P.list = list?.length ? list : [id]; P.id = id;
+  if (location.hash !== '#watch-' + id) history.replaceState(null, '', '#watch-' + id);
+  $('#player').classList.remove('hide'); $('#pname').textContent = flag(c) + ' ' + c.n;
+  $('#plist').textContent = st.list.includes(id) ? '✓ My List' : '+ My List';
+  const p = st.plays[id] = st.plays[id] || { n: 0, s: 0, t: 0 }; p.n++; p.t = Date.now(); save();
+  tryStream(c, 0); idle();
+}
+function tryStream(c, k) {
+  if (P.hls) { P.hls.destroy(); P.hls = null; } clearTimeout(P.timer); clearInterval(P.tick);
+  const v = $('#pv'), urls = c.s.map(s => s[0]);
+  while (k < urls.length && !okUrl(urls[k])) k++;
+  if (k >= urls.length) return failed(c, urls.some(u => !okUrl(u)));
+  $('#perr').innerHTML = '<div class="spin"></div>'; $('#perr').classList.remove('hide');
+  $('#pstat').textContent = `stream ${k + 1} of ${urls.length}${c.s[k][1] ? ' • ' + c.s[k][1] : ''}`;
+  const next = () => { if (P.id === c.i) tryStream(c, k + 1); };
+  P.timer = setTimeout(next, 15000);
+  attach(v, urls[k], h => P.hls = h, () => {
+    clearTimeout(P.timer); $('#perr').classList.add('hide');
+    if (st.fail[c.i]) { delete st.fail[c.i]; save(); }
+    P.tick = setInterval(() => { if (!v.paused && P.id === c.i) { st.plays[c.i].s += 5; st.plays[c.i].t = Date.now(); save(); } }, 5000);
+  }, next);
+}
+function failed(c, mixed) {
+  st.fail[c.i] = (st.fail[c.i] || 0) + 1; save();
+  $('#perr').innerHTML = `<div><h3>${esc(c.n)} isn't playing right now</h3><p class="meta">${mixed ? 'Some of its streams are plain http, which browsers block on a secure page. ' : ''}Live channels go offline often. We'll show it less.</p><div class="btns" style="justify-content:center"><button class="btn play" id="eskip">Next channel ⏭</button><button class="btn sec" id="eback">Back to browse</button></div></div>`;
+  $('#perr').classList.remove('hide'); $('#eskip').onclick = () => step(1); $('#eback').onclick = closePlayer;
+}
+function step(d) { if (P.list.length < 2) return toast('No other channel in this row'); const k = (P.list.indexOf(P.id) + d + P.list.length) % P.list.length; play(P.list[k], P.list); }
+function closePlayer() {
+  if (P.hls) { P.hls.destroy(); P.hls = null; } clearTimeout(P.timer); clearInterval(P.tick);
+  const v = $('#pv'); v.pause(); v.removeAttribute('src'); v.load(); P.id = null;
+  $('#player').classList.add('hide'); if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  history.replaceState(null, '', '#' + (closePlayer.back || 'home')); route();
+}
+$('#pback').onclick = closePlayer; $('#pnext').onclick = () => step(1); $('#pprev').onclick = () => step(-1);
+$('#ptog').onclick = () => { const v = $('#pv'); v.paused ? v.play() : v.pause(); };
+$('#pv').addEventListener('play', () => $('#ptog').textContent = '❚❚'); $('#pv').addEventListener('pause', () => $('#ptog').textContent = '▶');
+$('#pmute').onclick = () => { const v = $('#pv'); v.muted = !v.muted; $('#pmute').textContent = v.muted ? 'Unmute' : 'Mute'; };
+$('#plist').onclick = () => { toggleList(P.id); $('#plist').textContent = st.list.includes(P.id) ? '✓ My List' : '+ My List'; };
+$('#pshare').onclick = () => { const u = location.href.split('#')[0] + '#watch-' + P.id; navigator.clipboard?.writeText(u).then(() => toast('Link copied'), () => toast(u)); };
+$('#pfs').onclick = () => { const e = $('#player'); (document.fullscreenElement ? document.exitFullscreen() : e.requestFullscreen?.() || $('#pv').webkitEnterFullscreen?.())?.catch?.(() => {}); };
+function idle() { $('#player').classList.remove('idle'); clearTimeout(idle.h); idle.h = setTimeout(() => $('#player').classList.add('idle'), 3000); }
+['mousemove', 'touchstart', 'keydown'].forEach(ev => $('#player').addEventListener(ev, idle));
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') { if (e.key === 'Escape') { e.target.value = ''; e.target.blur(); route(); } return; }
+  if (!$('#modal').classList.contains('hide') && e.key === 'Escape') return $('#modal').classList.add('hide');
+  if ($('#player').classList.contains('hide')) { if (e.key === '/') { e.preventDefault(); openSearch(); } return; }
+  const k = { Escape: closePlayer, Backspace: closePlayer, ArrowRight: () => step(1), ArrowDown: () => step(1), ArrowLeft: () => step(-1), ArrowUp: () => step(-1), ' ': () => $('#ptog').click(), m: () => $('#pmute').click(), f: () => $('#pfs').click() }[e.key];
+  if (k) { e.preventDefault(); k(); }
+});
+
+/* ---------- search box, top bar, routing ---------- */
+function openSearch() { $('#q').classList.add('open'); $('#q').focus(); }
+$('#qb').onclick = () => $('#q').classList.contains('open') && $('#q').value ? search($('#q').value) : openSearch();
+let qt; $('#q').addEventListener('input', e => { clearTimeout(qt); qt = setTimeout(() => search(e.target.value), 250); });
+addEventListener('scroll', () => $('#bar').classList.toggle('solid', scrollY > 40), { passive: true });
+function route() {
+  if (!prof || !CAT) return;
+  const h = location.hash.slice(1) || 'home';
+  if (h.startsWith('watch-')) { const id = h.slice(6); if (byId[id]) { if ($('#player').classList.contains('hide') || P.id !== id) play(id, [id]); return; } }
+  closePlayer.back = h; scrollTo(0, 0);
+  const isHome = h === 'home';
+  $('#hero').classList.toggle('hide', !isHome); $('#main').className = isHome ? '' : 'flat'; if (!isHome) stopHero();
+  document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.r === h || (h.startsWith('country-') && a.dataset.r === 'countries') || (h.startsWith('cat-') && a.dataset.r === 'categories')));
+  if (isHome) renderHome();
+  else if (h === 'countries') renderCountries();
+  else if (h === 'categories') renderCats();
+  else if (h === 'mylist') grid('My List', st.list.map(i => byId[i]).filter(Boolean), false, 'Add channels with + My List and they will wait for you here.');
+  else if (h.startsWith('country-') && ctyBy[h.slice(8)]) { const c = ctyBy[h.slice(8)]; grid(c.f + ' ' + c.n, CAT.channels.filter(x => x.c === c.c), true); }
+  else { location.hash = 'home'; }
+}
+addEventListener('hashchange', () => { if (!location.hash.startsWith('#watch-') && !$('#player').classList.contains('hide')) { closePlayer(); return; } route(); });
+
+/* ---------- start ---------- */
+load().then(() => {
+  $('#load').remove();
+  const ps = profiles(), last = ps.find(p => p.id === store.get('last'));
+  if (!ps.length) { const p = { id: 'me', n: 'You' }; store.set('profiles', [p]); usePro(p); }
+  else if (last && location.hash.startsWith('#watch-')) usePro(last);
+  else showWho();
+}).catch(err => { $('#lmsg').textContent = 'Could not load the channel list (' + err.message + '). Open this page from a web server, not as a file.'; });
+}

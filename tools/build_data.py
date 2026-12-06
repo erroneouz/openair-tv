@@ -1,0 +1,30 @@
+"""Build data/catalog.json from the iptv-org API (https://github.com/iptv-org/api).
+Usage: python3 -I tools/build_data.py SRC_DIR   (SRC_DIR holds channels/streams/countries/categories/logos .json)
+Keeps channels that have at least one stream, are not NSFW and not closed. Streams that need a custom
+User-Agent or Referrer are dropped (a browser cannot set those headers)."""
+import json, sys, os
+src = sys.argv[1]
+L = lambda f: json.load(open(os.path.join(src, f + '.json'), encoding='utf-8'))
+ch, st, co, ca, lo = L('channels'), L('streams'), L('countries'), L('categories'), L('logos')
+streams = {}
+for s in st:
+    if not s.get('channel') or s.get('user_agent') or s.get('referrer'): continue
+    streams.setdefault(s['channel'], []).append([s['url'], s.get('quality') or '', 1 if 'Not 24/7' in (s.get('labels') or []) else 0])
+logo = {}
+for l in lo:
+    if l.get('feed') is None and l['channel'] not in logo: logo[l['channel']] = l['url']
+out = []
+for c in ch:
+    if c.get('is_nsfw') or c.get('closed') or c['id'] not in streams: continue
+    ss = sorted(streams[c['id']], key=lambda x: (not x[0].startswith('https'), x[2], -int((x[1] or '0p').rstrip('pi') or 0)))
+    out.append({'i': c['id'], 'n': c['name'], 'c': c.get('country') or '', 'g': c.get('categories') or [],
+                'l': logo.get(c['id'], ''), 'w': c.get('website') or '', 's': ss[:4]})
+used = {o['c'] for o in out}
+cat = {'built': __import__('datetime').date.today().isoformat(),
+       'countries': [{'c': x['code'], 'n': x['name'], 'f': x['flag'], 'l': x['languages']} for x in co if x['code'] in used],
+       'categories': [{'i': x['id'], 'n': x['name']} for x in ca],
+       'channels': out}
+dst = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data', 'catalog.json')
+json.dump(cat, open(dst, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
+https = sum(1 for o in out if o['s'][0][0].startswith('https'))
+print(f"channels {len(out)} (https first stream {https}) countries {len(cat['countries'])} bytes {os.path.getsize(dst)}")
