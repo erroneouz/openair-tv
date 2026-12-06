@@ -18,7 +18,7 @@ for c in ch:
     if c.get('is_nsfw') or c.get('closed') or c['id'] not in streams: continue
     ss = sorted(streams[c['id']], key=lambda x: (not x[0].startswith('https'), x[2], -int((x[1] or '0p').rstrip('pi') or 0)))
     out.append({'i': c['id'], 'n': c['name'], 'c': c.get('country') or '', 'g': c.get('categories') or [],
-                'l': logo.get(c['id'], ''), 'w': c.get('website') or '', 's': ss[:4]})
+                'l': logo.get(c['id'], ''), 'w': w if (w := c.get('website') or '').lower().startswith(('http://', 'https://')) else '', 's': ss[:4]})
 # first-seen dates: data/first_seen.json (id -> date). With no earlier file every channel is a baseline
 # (no "new" flood on the first run). Channels first seen within 30 days carry "a" (added) for the "New" row.
 today = __import__('datetime').date.today().isoformat()

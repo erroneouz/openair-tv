@@ -62,13 +62,16 @@ const Reco = (() => {
   }
 
   // Channels like the seed: same categories weigh most, same country next, the rest by quality.
+  // A channel is hidden from rows once it failed twice or got a thumbs down.
+  const hidden = (c, st) => (st.fail[c.i] || 0) >= 2 || st.rate[c.i] === -1;
+
   function similar(seed, all, st, n = 30) {
-    return all.filter(c => c.i !== seed.i && (st.fail[c.i] || 0) < 2 && st.rate[c.i] !== -1)
+    return all.filter(c => c.i !== seed.i && !hidden(c, st))
       .map(c => ({ c, s: c.g.filter(g => seed.g.includes(g)).length * 2 + (c.c === seed.c ? 1.5 : 0) + quality(c) + .1 * hash(c.i) }))
       .filter(x => x.s > 1.6).sort((a, b) => b.s - a.s).slice(0, n).map(x => x.c);
   }
 
   function topAffinities(st, byId) { const w = weights(st, byId); const top = o => Object.entries(o).filter(e => e[1] > .15).sort((a, b) => b[1] - a[1]).map(e => e[0]); return { cty: top(w.cty), cat: top(w.cat) }; }
 
-  return { rank, similar, lastSeed, quality, topAffinities };
+  return { rank, similar, lastSeed, quality, topAffinities, hidden };
 })();

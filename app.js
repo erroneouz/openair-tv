@@ -1,8 +1,9 @@
 {
 const $ = s => document.querySelector(s);
+const killVideo = v => { if (v) { v.pause(); v.removeAttribute('src'); v.load(); } };
 const esc = v => String(v ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
 const COLORS = ['#ff7a3d', '#3d8bfd', '#22c55e', '#eab308', '#a855f7', '#ec4899'];
-let CAT, byId = {}, ctyBy = {}, catBy = {}, prof = null, st = null, home = '', autoHome = '', GUIDE = {}, GIDX = null, mini = null;
+let CAT, byId = {}, ctyBy = {}, catBy = {}, prof = null, st = null, home = '', autoHome = '', GUIDE = {}, GIDX = null, gidxFail = 0, mini = null;
 
 /* ---------- storage (per viewer, per profile) ---------- */
 const store = {
@@ -56,7 +57,7 @@ function usePro(p) {
   prof = p; st = Object.assign(blank(), store.get('p.' + p.id, {})); store.set('last', p.id);
   const k = profiles().findIndex(x => x.id === p.id);
   $('#me').textContent = p.n[0].toUpperCase(); $('#me').style.background = COLORS[k % 6];
-  home = SET().home || autoHome; allCache = null; $('#who').classList.add('hide'); loadGuide(home).then(() => { if ((location.hash || '#home') === '#home') renderHome(); }); route();
+  home = SET().home || autoHome; allCache = null; $('#who').classList.add('hide'); loadGuide(home).then(g => { if (g && (location.hash || '#home') === '#home' && !$('#q').value.trim()) { stopHover(); renderHome(); } }); route();
 }
 $('#me').addEventListener('click', showWho);
 
@@ -97,7 +98,7 @@ function renderHome() {
   const top = picks[0]; hero(top);
   const cont = Object.entries(st.plays).filter(([id]) => byId[id]).sort((a, b) => b[1].t - a[1].t).slice(0, 20).map(e => byId[e[0]]);
   const seed = Reco.lastSeed(st, byId), aff = Reco.topAffinities(st, byId);
-  const top10 = all.filter(c => c.c === home).map(c => ({ c, q: Reco.quality(c) + (guideFor(c) ? .3 : 0) - .6 * (st.fail[c.i] || 0) })).sort((a, b) => b.q - a.q).slice(0, 10).map(x => x.c);
+  const top10 = all.filter(c => c.c === home && !Reco.hidden(c, st)).map(c => ({ c, q: Reco.quality(c) + (guideFor(c) ? .3 : 0) - .6 * (st.fail[c.i] || 0) })).sort((a, b) => b.q - a.q).slice(0, 10).map(x => x.c);
   let h = row('Continue watching', cont) + rowTop('Top 10 in ' + (ctyBy[home]?.n || 'your country') + ' today', top10) + row('Top picks for ' + prof.n, picks.slice(1).map(r => r.c));
   const fresh = all.filter(c => c.a && Date.now() - Date.parse(c.a) < 14 * 864e5);
   h += row('New on OpenAir', Reco.rank(fresh, st, byId, home, 'rank', 30).map(r => r.c), 'added in the last 14 days');
@@ -157,7 +158,7 @@ function search(q) {
 
 /* ---------- billboard ---------- */
 let hls0;
-function stopHero() { if (hls0) { hls0.destroy(); hls0 = null; } const v = $('#hv'); v.removeAttribute('src'); v.load(); v.classList.remove('live'); }
+function stopHero() { if (hls0) { hls0.destroy(); hls0 = null; } const v = $('#hv'); killVideo(v); v.classList.remove('live'); }
 function hero(r) {
   stopHero(); if (!r) return; const c = r.c; hero.c = c;
   const hl = $('#hlogo'); hl.onerror = () => hl.hidden = true; hl.hidden = !c.l; if (c.l) hl.src = c.l;
@@ -176,7 +177,7 @@ function info(id) {
   <h3>${esc(c.n)}</h3><div class="meta">${esc(flag(c))} ${esc(ctyBy[c.c]?.n || '')} • ${esc(c.g.map(g => catBy[g]?.n || g).join(', ') || 'General')} • ${c.s.length} stream${c.s.length > 1 ? 's' : ''}${c.s[0][2] ? ' • not 24/7' : ''}</div>
   <div class="btns"><button class="btn play" data-play>▶ Play</button><button class="btn sec" data-list>${inL ? '✓ In My List' : '+ My List'}</button></div>
   <div class="rate"><button class="btn sec" data-rate="1" aria-pressed="${r === 1}">${r === 1 ? '★ ' : ''}👍 More like this</button><button class="btn sec" data-rate="-1" aria-pressed="${r === -1}">👎 Not for me</button></div>
-  ${c.w ? `<p class="meta"><a href="${esc(c.w)}" target="_blank" rel="noopener">Official website</a></p>` : ''}
+  ${/^https?:\/\//i.test(c.w || '') ? `<p class="meta"><a href="${esc(c.w)}" target="_blank" rel="noopener">Official website</a></p>` : ''}
   ${(st.fail[id] || 0) >= 2 ? '<p class="meta">This channel did not play for you twice, so it is hidden from rows. Playing it again resets that.</p>' : ''}`;
   const g = guideFor(c), now = Date.now(), cur = g?.find(p => p[0] <= now && p[1] > now), nxt = g?.find(p => p[0] > now);
   if (cur || nxt) $('#mcard').querySelector('h3').insertAdjacentHTML('afterend', `<p class="meta">${cur ? `<b>Now:</b> ${esc(cur[2])} <small>until ${hm(cur[1])}</small><br>` : ''}${nxt ? `<b>Next:</b> ${esc(nxt[2])} <small>${hm(nxt[0])}</small>` : ''}</p>`);
@@ -240,7 +241,7 @@ function failed(c, mixed) {
 function step(d) { if (P.list.length < 2) return toast('No other channel in this row'); const k = (P.list.indexOf(P.id) + d + P.list.length) % P.list.length; play(P.list[k], P.list); }
 function closePlayer() {
   if (P.hls) { P.hls.destroy(); P.hls = null; } clearTimeout(P.timer); clearInterval(P.tick);
-  const v = $('#pv'); v.pause(); v.removeAttribute('src'); v.load(); P.id = null;
+  killVideo($('#pv')); P.id = null;
   $('#player').classList.add('hide'); if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   history.replaceState(null, '', '#' + (closePlayer.back || 'home')); route();
 }
@@ -289,17 +290,17 @@ addEventListener('hashchange', () => { if (!location.hash.startsWith('#watch-') 
 const guideFor = c => GUIDE[c.c]?.ch?.[c.i] || null;
 async function loadGuide(cc) {
   try {
-    if (!GIDX) GIDX = await (await fetch('data/guide/index.json?d=' + new Date().toDateString().replace(/ /g, ''))).json();
+    if (!GIDX) { if (Date.now() - gidxFail < 5 * 6e4) return null; gidxFail = Date.now(); const r = await fetch('data/guide/index.json?d=' + new Date().toDateString().replace(/ /g, '')); if (!r.ok) return null; GIDX = await r.json(); gidxFail = 0; }
     if (!cc || !GIDX[cc] || (GUIDE[cc] && Date.now() - GUIDE[cc].got < 30 * 6e4)) return GUIDE[cc] || null;
     const g = await (await fetch(`data/guide/${cc}.json?h=${Math.floor(Date.now() / 36e5)}`)).json();
     g.got = Date.now(); GUIDE[cc] = g; return g;
-  } catch { GIDX = GIDX || {}; return null; }
+  } catch { return null; }
 }
 
 /* ---------- previews: hover on a tile, and inside More info ---------- */
-function stopMini() { if (mini) { mini.destroy(); mini = null; } const v = $('#mv'); if (v) { v.pause(); v.removeAttribute('src'); v.load(); } }
+function stopMini() { if (mini) { mini.destroy(); mini = null; } killVideo($('#mv')); }
 let hov = { h: null, t: null, el: null };
-function stopHover() { clearTimeout(hov.t); if (hov.h) hov.h.destroy(); hov.el?.querySelector('.hv')?.remove(); hov = { h: null, t: null, el: null }; }
+function stopHover() { clearTimeout(hov.t); if (hov.h) hov.h.destroy(); const v = hov.el?.querySelector('.hv'); if (v) { killVideo(v); v.remove(); } hov = { h: null, t: null, el: null }; }
 $('#main').addEventListener('pointerover', e => {
   if (e.pointerType !== 'mouse' || !SET().prev) return;
   const t = e.target.closest('.tile'); if (!t || t === hov.el) return;
