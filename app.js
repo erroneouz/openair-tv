@@ -4,7 +4,7 @@ const killVideo = v => { if (v) { v._tok = null; v.pause(); v.removeAttribute('s
 const esc = v => String(v ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
 const D = Device.plan;
 const COLORS = ['#ff7a3d', '#3d8bfd', '#22c55e', '#eab308', '#a855f7', '#ec4899'];
-let SPORTS = null, CAT, byId = {}, ctyBy = {}, catBy = {}, prof = null, st = null, home = '', autoHome = '', GUIDE = {}, GIDX = null, gidxFail = 0, mini = null;
+let CAT, byId = {}, ctyBy = {}, catBy = {}, prof = null, st = null, home = '', autoHome = '', GUIDE = {}, GIDX = null, gidxFail = 0, mini = null;
 
 /* ---------- storage (per viewer, per profile) ---------- */
 const store = {
@@ -12,7 +12,7 @@ const store = {
   set(k, v) { try { localStorage.setItem('oa.' + k, JSON.stringify(v)); } catch {} }
 };
 const blank = () => ({ plays: {}, rate: {}, fail: {}, list: [], slot: {}, set: {} });
-const SET = () => Object.assign({ home: '', hideC: [], hideG: [], addC: [], lang: 'eng', prev: true, sound: true, guide: '', sports: true }, st.set);
+const SET = () => Object.assign({ home: '', hideC: [], hideG: [], addC: [], lang: 'eng', prev: true, sound: true, guide: '' }, st.set);
 let allCache = null;
 // Default: English-language channels only. Countries ticked in Settings (addC) also show their other-language channels.
 const visible = c => { const s = SET(); return !s.hideC.includes(c.c) && !c.g.some(g => s.hideG.includes(g)) && (s.lang !== 'eng' || c.la.includes('eng') || s.addC.includes(c.c)); };
@@ -30,7 +30,6 @@ async function load() {
   for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length;
     $('#lmsg').textContent = `Loading the world's channels… ${(got / 1048576).toFixed(1)} MB${total ? ' of ' + (total / 1048576).toFixed(1) : ''}`; }
   CAT = JSON.parse(await new Blob(parts).text());
-  SPORTS = await fetch('data/sports.json?h=' + Math.floor(Date.now() / 36e5)).then(r => r.ok ? r.json() : null).catch(() => null);
   for (const c of CAT.channels) byId[c.i] = c;
   for (const c of CAT.countries) ctyBy[c.c] = c;
   for (const g of CAT.categories) catBy[g.i] = g;
@@ -102,7 +101,7 @@ function renderHome() {
   const cont = Object.entries(st.plays).filter(([id]) => byId[id]).sort((a, b) => b[1].t - a[1].t).slice(0, 20).map(e => byId[e[0]]);
   const seed = Reco.lastSeed(st, byId), aff = Reco.topAffinities(st, byId);
   const top10 = all.filter(c => c.c === home && !Reco.hidden(c, st)).map(c => ({ c, q: Reco.quality(c) + (guideFor(c) ? .3 : 0) - .6 * (st.fail[c.i] || 0) })).sort((a, b) => b.q - a.q).slice(0, 10).map(x => x.c);
-  let h = sportsRows() + row('Continue watching', cont) + rowTop('Top 10 in ' + (ctyBy[home]?.n || 'your country') + ' today', top10) + row('Top picks for ' + prof.n, picks.slice(1).map(r => r.c));
+  let h = row('Continue watching', cont) + rowTop('Top 10 in ' + (ctyBy[home]?.n || 'your country') + ' today', top10) + row('Top picks for ' + prof.n, picks.slice(1).map(r => r.c));
   const fresh = all.filter(c => c.a && Date.now() - Date.parse(c.a) < 14 * 864e5);
   h += row('New on OpenAir', Reco.rank(fresh, st, byId, home, 'rank', D.rowN).map(r => r.c), 'added in the last 14 days');
   h += personalRows(all, aff);
@@ -117,41 +116,6 @@ function renderHome() {
   h += row('Around the world', Reco.rank(all.filter(c => c.c !== home), st, byId, home, 'picks', D.rowN).map(r => r.c));
   $('#main').innerHTML = h;
 }
-/* ---------- today's games (data/sports.json, built daily; no request leaves for a sports site) ---------- */
-const GAME_H = { nfl: 3.5, cfb: 3.75, nba: 2.5, wnba: 2.25, cbb: 2.25, nhl: 2.75, mlb: 3.25, epl: 2, mls: 2, ucl: 2 };
-const gState = g => { const now = Date.now(), end = g.t + (GAME_H[g.lg] || 3) * 36e5; return now < g.t ? 'pre' : now < end ? 'live' : 'post'; };
-const sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
-function sportsTitle(lg) {
-  const day = new Date().getDay(), name = SPORTS.leagues[lg] || lg.toUpperCase();
-  if (lg === 'nfl') return day === 0 ? 'Football Sunday' : day === 1 ? 'Monday Night Football' : day === 4 ? 'Thursday Night Football' : day === 6 ? 'Saturday football' : 'NFL today';
-  return name + ' today';
-}
-function gameCard(g) {
-  const s = gState(g), t = s === 'live' ? '<span class="live">LIVE</span>' : s === 'post' ? '<span class="gdone">Earlier today</span>' : `<b>${hm(g.t)}</b>`;
-  const side = (x, k) => `<span class="gt" style="--tc:#${esc(x.c)}">${x.lo ? `<img src="${esc(x.lo)}" alt="" loading="lazy" decoding="async">` : `<i>${esc(x.ab || x.n.slice(0, 3))}</i>`}<span>${esc(x.n)}</span>${k ? '<small>home</small>' : ''}</span>`;
-  return `<button class="game ${s}" data-game="${esc(g.lg + ':' + g.id)}" aria-label="${esc(g.a.n + ' at ' + g.h.n)}">${side(g.a)}${side(g.h, 1)}<span class="gm">${t}${g.tv.length ? ` · ${esc(g.tv.join(', '))}` : ''}</span></button>`;
-}
-function sportsRows() {
-  if (!SPORTS || !SET().sports) return '';
-  const now = Date.now(), today = SPORTS.games.filter(g => sameDay(g.t, now) || gState(g) === 'live');
-  const order = ['nfl', 'cfb', 'nba', 'nhl', 'cbb', 'epl', 'mls', 'ucl', 'mlb', 'wnba'];
-  return order.map(lg => { const gs = today.filter(g => g.lg === lg).sort((a, b) => ({ live: 0, pre: 1, post: 2 }[gState(a)] - { live: 0, pre: 1, post: 2 }[gState(b)]) || a.t - b.t);
-    if (!gs.length) return '';
-    const live = gs.filter(g => gState(g) === 'live').length;
-    return `<section class="row"><h2>${esc(sportsTitle(lg))}<small>${gs.length} game${gs.length > 1 ? 's' : ''}${live ? ` · ${live} live now` : ''} · times in your local time</small></h2><div class="shelf"><button class="arrow l" aria-label="Previous">‹</button><div class="track">${gs.map(gameCard).join('')}</div><button class="arrow r" aria-label="Next">›</button></div></section>`;
-  }).join('');
-}
-$('#main').addEventListener('click', e => {
-  const b = e.target.closest('[data-game]'); if (!b) return;
-  const g = SPORTS.games.find(x => x.lg + ':' + x.id === b.dataset.game); if (!g) return;
-  const s = gState(g), when = new Date(g.t).toLocaleString([], { weekday: 'long', hour: '2-digit', minute: '2-digit' });
-  $('#mcard').innerHTML = `<button class="icon x" data-x aria-label="Close">✕</button><div class="meta">${esc(SPORTS.leagues[g.lg] || '')}${g.note ? ' · ' + esc(g.note) : ''}</div>
-  <h3>${esc(g.a.n)} at ${esc(g.h.n)}</h3><p class="meta">${s === 'live' ? '<span class="live">LIVE</span> started ' + hm(g.t) : s === 'post' ? 'Started ' + hm(g.t) + ', likely finished' : 'Starts ' + esc(when)}${g.v ? ' · ' + esc(g.v) : ''}</p>
-  ${g.tv.length ? `<p><b>On TV:</b> ${esc(g.tv.join(', '))}</p>` : '<p class="meta">No TV listing yet.</p>'}`;
-  $('#modal').dataset.id = ''; $('#modal').classList.remove('hide'); $('#mcard [data-x]').focus();
-});
-setInterval(() => { if (!document.hidden && (location.hash || '#home') === '#home' && $('#player').classList.contains('hide') && SPORTS) document.querySelectorAll('.game').forEach(b => { const g = SPORTS.games.find(x => x.lg + ':' + x.id === b.dataset.game); if (g && !b.classList.contains(gState(g))) b.outerHTML = gameCard(g); }); }, 6e4);
-
 function personalRows(all, aff) {
   let h = ''; const sl = slotNow(), names = { night: 'late-night', morning: 'morning', afternoon: 'afternoon', evening: 'evening' };
   for (const g of aff.cat.slice(0, 2)) {
@@ -202,7 +166,7 @@ function hero(r) {
   const hl = $('#hlogo'); hl.onerror = () => hl.hidden = true; hl.hidden = !c.l; if (c.l) hl.src = c.l;
   $('#hwhy').textContent = why(r); $('#htitle').textContent = c.n;
   $('#hmeta').textContent = [ctyBy[c.c]?.f + ' ' + (ctyBy[c.c]?.n || ''), c.g.map(g => catBy[g]?.n || g).join(' · '), c.s[0][1]].filter(Boolean).join('  •  ');
-  const u = c.s.map(s => s[0]).find(okUrl); if (!u || !D.heroVideo || document.hidden || $('#hero').classList.contains('bday')) return;
+  const u = c.s.map(s => s[0]).find(okUrl); if (!u || !D.heroVideo || document.hidden) return;
   attach($('#hv'), u, h => hls0 = h, () => $('#hv').classList.add('live'), () => {});
 }
 $('#hplay').addEventListener('click', () => hero.c && play(hero.c.i, [...document.querySelectorAll('#main .row .tile')].map(t => t.dataset.id)));
@@ -365,6 +329,7 @@ function route() {
   else if (h === 'categories') renderCats();
   else if (h === 'settings') renderSettings();
   else if (h === 'guide') renderGuide();
+  else if (h === 'birthday') $('#main').innerHTML = `<section class="bdpage"><img src="assets/birthday.jpg" alt=""><h1>Happy Birthday Darren <span aria-hidden="true">🎉</span></h1></section>`;
   else if (h === 'mylist') grid('My List', st.list.map(i => byId[i]).filter(Boolean), false, 'Add channels with + My List and they will wait for you here.');
   else if (h.startsWith('country-') && ctyBy[h.slice(8)]) { const c = ctyBy[h.slice(8)]; grid(c.f + ' ' + c.n, ALL().filter(x => x.c === c.c), true); }
   else { location.hash = 'home'; }
@@ -414,7 +379,6 @@ function renderSettings() {
    <select data-s="guide" aria-label="TV guide region">${opt('', 'Same as region', !s.guide)}${gl.map(k => opt(k, ctyBy[k].f + ' ' + ctyBy[k].n, s.guide === k)).join('')}</select></section>
   <section><h2>Language</h2><p class="meta">English channels only is the default. Tick countries below to add their channels in every language.</p>
    <select data-s="lang" aria-label="Language">${opt('eng', 'English channels only', s.lang === 'eng')}${opt('all', 'All languages', s.lang !== 'eng')}</select></section>
-  <section><h2>Home page</h2><label class="sw"><input type="checkbox" data-s="sports"${s.sports ? ' checked' : ''}> Show today's games (Football Sunday and more)</label></section>
   <section><h2>Playback</h2>
    <label class="sw"><input type="checkbox" data-s="prev"${s.prev ? ' checked' : ''}> Play previews when I hover or open a channel</label>
    <label class="sw"><input type="checkbox" data-s="sound"${s.sound ? ' checked' : ''}> Sound in "More info" previews</label></section>
