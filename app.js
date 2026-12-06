@@ -165,7 +165,7 @@ function hero(r) {
   const hl = $('#hlogo'); hl.onerror = () => hl.hidden = true; hl.hidden = !c.l; if (c.l) hl.src = c.l;
   $('#hwhy').textContent = why(r); $('#htitle').textContent = c.n;
   $('#hmeta').textContent = [ctyBy[c.c]?.f + ' ' + (ctyBy[c.c]?.n || ''), c.g.map(g => catBy[g]?.n || g).join(' · '), c.s[0][1]].filter(Boolean).join('  •  ');
-  const u = c.s.map(s => s[0]).find(okUrl); if (!u || !D.heroVideo || document.hidden) return;
+  const u = c.s.map(s => s[0]).find(okUrl); if (!u || !D.heroVideo || document.hidden || $('#hero').classList.contains('bday')) return;
   attach($('#hv'), u, h => hls0 = h, () => $('#hv').classList.add('live'), () => {});
 }
 $('#hplay').addEventListener('click', () => hero.c && play(hero.c.i, [...document.querySelectorAll('#main .row .tile')].map(t => t.dataset.id)));

@@ -134,6 +134,13 @@ main.flat{margin-top:0;padding-top:84px}
 #nowl{position:absolute;top:0;width:2px;background:var(--acc);z-index:1;pointer-events:none}
 @media(max-width:600px){#nav{display:none}#hero{height:62vh}#hero .txt{bottom:16%}main{margin-top:-40px}.btn{padding:10px 16px;font-size:16px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+/* birthday billboard */
+#hero.bday{background:#0c0c10}
+#hero.bday::before{content:'';position:absolute;inset:0;background:url(assets/birthday.jpg) center 36%/cover no-repeat}
+#hero.bday .shade{background:linear-gradient(90deg,#0c0c10e6 0%,#0c0c1055 38%,#0000 60%),linear-gradient(#0c0c1066,#0000 30%,#0000 62%,var(--bg))}
+@media(min-aspect-ratio:1/1){#hero.bday::before{left:auto;width:min(62vw,980px);background-position:center 37%;-webkit-mask-image:linear-gradient(90deg,#0000,#000 30%);mask-image:linear-gradient(90deg,#0000,#000 30%)}
+ #hero.bday .shade{background:linear-gradient(90deg,#0c0c10 0%,#0c0c10aa 30%,#0000 55%),linear-gradient(#0c0c1066,#0000 30%,#0000 62%,var(--bg))}}
+.bdaymsg{position:absolute;top:max(78px,calc(env(safe-area-inset-top) + 66px));left:0;right:0;text-align:center;font-weight:800;font-size:clamp(34px,6.5vw,80px);line-height:1.05;letter-spacing:-1px;color:#fff;text-shadow:0 4px 24px #000c,0 2px 4px #000;padding:0 16px}
 /* device profiles (classes set by device.js before first paint) */
 #bar{padding-top:max(12px,env(safe-area-inset-top))}#pbot{padding-bottom:max(16px,env(safe-area-inset-bottom))}
 #ptop{padding-top:max(12px,env(safe-area-inset-top))}
@@ -157,7 +164,8 @@ main.flat{margin-top:0;padding-top:84px}
 <nav id="nav"><a href="#home" data-r="home">Home</a><a href="#countries" data-r="countries">Countries</a><a href="#categories" data-r="categories">Categories</a><a href="#guide" data-r="guide">TV guide</a><a href="#mylist" data-r="mylist">My List</a></nav>
 <div id="right"><input id="q" type="search" placeholder="Channels, countries, genres" aria-label="Search"><button class="icon" id="qb" aria-label="Search">⌕</button><a class="icon" href="#settings" aria-label="Settings" style="text-decoration:none;display:grid;place-items:center">⚙</a><button class="ava" id="me" aria-label="Switch profile"></button></div></header>
 
-<section id="hero" class="hide"><video id="hv" muted playsinline></video><div class="shade"></div>
+<section id="hero" class="hide bday"><video id="hv" muted playsinline></video><div class="shade"></div>
+<div class="bdaymsg">Happy Birthday Darren <span aria-hidden="true">🎉</span></div>
 <div class="txt"><img class="hl" id="hlogo" alt=""><div class="why" id="hwhy"></div><h1 id="htitle"></h1><div class="meta" id="hmeta"></div>
 <div class="btns"><button class="btn play" id="hplay">▶ Play</button><button class="btn sec" id="hinfo">ⓘ More info</button></div></div></section>
 <main id="main"></main>
