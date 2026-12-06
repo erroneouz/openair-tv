@@ -15,9 +15,11 @@ jobs:
       - name: Download iptv-org data
         run: |
           mkdir -p /tmp/api
-          for f in channels streams countries categories logos; do curl -sfL -o /tmp/api/$f.json https://iptv-org.github.io/api/$f.json; done
+          for f in channels streams countries categories logos feeds; do curl -sfL -o /tmp/api/$f.json https://iptv-org.github.io/api/$f.json; done
       - name: Build channel catalog
         run: python3 -I tools/build_data.py /tmp/api
+      - name: Build sports headlines (today's games)
+        run: python3 -I tools/build_sports.py || echo "sports build failed"
       - name: Build TV guides (all countries)
         run: GUIDE_BUDGET=2280 timeout 40m python3 -I tools/build_guide.py   # stop new countries at 38 min || echo "guide build partial"
       - name: Keep first-seen dates (small file) in the repo
