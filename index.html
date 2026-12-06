@@ -134,6 +134,22 @@ main.flat{margin-top:0;padding-top:84px}
 #nowl{position:absolute;top:0;width:2px;background:var(--acc);z-index:1;pointer-events:none}
 @media(max-width:600px){#nav{display:none}#hero{height:62vh}#hero .txt{bottom:16%}main{margin-top:-40px}.btn{padding:10px 16px;font-size:16px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+/* cast remote */
+#castb.on{color:var(--acc)}
+#remote{position:fixed;inset:0;z-index:65;background:radial-gradient(120% 80% at 50% 0%,#2a1a12,var(--bg) 60%);overflow:auto}
+.rc{max-width:520px;margin:0 auto;padding:max(12px,env(safe-area-inset-top)) 20px max(24px,env(safe-area-inset-bottom));display:grid;justify-items:center;text-align:center;gap:6px}
+.rtop{display:flex;align-items:center;gap:10px;width:100%;color:var(--mute);font-size:14px}.rtop .btn{margin-left:auto;padding:8px 14px;font-size:15px}
+#rlogo{width:120px;aspect-ratio:16/10;object-fit:contain;background:#fff1;border-radius:10px;padding:10px;margin-top:10px}
+#rname{font-size:clamp(24px,6vw,32px);margin:6px 0 0;line-height:1.1}#rnow,#rstat{margin:2px 0}
+.rpad{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;width:100%;margin:18px 0}
+.rpad button{aspect-ratio:1;max-height:110px;border:0;border-radius:50%;background:var(--card);font-size:30px;display:grid;place-content:center;justify-items:center;gap:2px;box-shadow:0 6px 20px #0008}
+.rpad button:active{transform:scale(.94);background:#34343f}.rpad small{font-size:12px;color:var(--mute)}
+.rpad .big{background:var(--ink);color:#000;font-size:36px}
+.rlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;width:100%}
+.rch{display:flex;align-items:center;gap:8px;padding:8px;border:0;border-radius:8px;background:var(--bg2);font-size:13px;text-align:left;min-height:48px}
+.rch img{width:34px;height:24px;object-fit:contain}.rch span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rch.on{box-shadow:inset 0 0 0 2px var(--acc)}
+#rbar{position:fixed;left:50%;transform:translateX(-50%);bottom:max(14px,env(safe-area-inset-bottom));z-index:64;display:flex;align-items:center;gap:14px;padding:8px 8px 8px 16px;border-radius:10px;background:#202029f2;box-shadow:0 10px 30px #000c;max-width:calc(100vw - 24px)}
+#rbar span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* today's games */
 .game{flex:0 0 clamp(230px,24vw,300px);scroll-snap-align:start;display:grid;gap:6px;padding:12px;border:0;border-radius:8px;background:var(--card);text-align:left;transition:transform .25s}
 .game:hover,.game:focus-visible{transform:scale(1.04)}.game.live{box-shadow:inset 0 0 0 2px #e11d48}.game.post{opacity:.6}
@@ -169,7 +185,7 @@ main.flat{margin-top:0;padding-top:84px}
 
 <header id="bar"><a class="logo" href="#home">Open<span>Air</span></a>
 <nav id="nav"><a href="#home" data-r="home">Home</a><a href="#countries" data-r="countries">Countries</a><a href="#categories" data-r="categories">Categories</a><a href="#guide" data-r="guide">TV guide</a><a href="#mylist" data-r="mylist">My List</a></nav>
-<div id="right"><input id="q" type="search" placeholder="Channels, countries, genres" aria-label="Search"><button class="icon" id="qb" aria-label="Search">⌕</button><a class="icon" href="#settings" aria-label="Settings" style="text-decoration:none;display:grid;place-items:center">⚙</a><button class="ava" id="me" aria-label="Switch profile"></button></div></header>
+<div id="right"><input id="q" type="search" placeholder="Channels, countries, genres" aria-label="Search"><button class="icon" id="qb" aria-label="Search">⌕</button><button class="icon hide" id="castb" aria-label="Cast to a TV">📺</button><a class="icon" href="#settings" aria-label="Settings" style="text-decoration:none;display:grid;place-items:center">⚙</a><button class="ava" id="me" aria-label="Switch profile"></button></div></header>
 
 <section id="hero" class="hide bday"><video id="hv" muted playsinline></video><div class="shade"></div>
 <div class="bdaymsg">Happy Birthday Darren <span aria-hidden="true">🎉</span></div>
@@ -184,6 +200,13 @@ main.flat{margin-top:0;padding-top:84px}
 <div id="ptop"><button class="icon" id="pback" aria-label="Back">←</button><span class="live">LIVE</span><span id="pname"></span><span id="pstat"></span></div>
 <div id="pbot"><button class="btn sec" id="pprev">⏮ Prev</button><button class="btn sec" id="ptog">❚❚</button><button class="btn sec" id="pnext">Next ⏭</button>
 <button class="btn sec" id="pmute">Mute</button><button class="btn sec" id="plist">+ My List</button><button class="btn sec" id="pshare">Share</button><button class="btn sec hide" id="ppip">⧉ Picture in picture</button><button class="btn sec hide" id="pcast">📺 Cast</button><button class="btn sec" id="pfs" style="margin-left:auto">⛶ Full screen</button></div></div>
+<div id="remote" class="hide" role="dialog" aria-label="Remote"><div class="rc">
+<div class="rtop"><button class="icon" id="rmin" aria-label="Hide remote">⌄</button><span id="rdev"></span><button class="btn sec" id="rstop">Stop casting</button></div>
+<img id="rlogo" alt="" referrerpolicy="no-referrer"><h2 id="rname"></h2><p class="meta" id="rnow"></p><p class="meta" id="rstat"></p>
+<div class="rpad"><button id="rprev" aria-label="Previous channel">⏮<small>Prev</small></button><button id="rplay" class="big" aria-label="Play or pause">❚❚</button><button id="rnext" aria-label="Next channel">⏭<small>Next</small></button>
+<button id="rvdn" aria-label="Volume down">－<small>Vol</small></button><button id="rmute" aria-label="Mute">🔈</button><button id="rvup" aria-label="Volume up">＋<small id="rvol">Vol</small></button></div>
+<div id="rlist" class="rlist"></div></div></div>
+<div id="rbar" class="hide"><span>📺 Casting <b id="rbname"></b></span><button class="btn play" id="rbopen">Remote</button></div>
 <div id="toast" class="hide"></div>
 
 <script src="reco.js"></script>

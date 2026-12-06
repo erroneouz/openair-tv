@@ -27,7 +27,8 @@ const Device = (() => {
     mse: !!(window.MediaSource || window.ManagedMediaSource),
     pip: !!(document.pictureInPictureEnabled || v.webkitSupportsPresentationMode),
     airplay: !!window.WebKitPlaybackTargetAvailabilityEvent,
-    remote: 'remote' in HTMLMediaElement.prototype,          // Remote Playback API (Chromecast etc. on Android Chrome)
+    // Google Cast sender: Chrome on Android, computers and Chromebooks (not iOS, not in-app web views, not on the TV itself)
+    googleCast: /Chrome/.test(ua) && !/Edg\/|OPR\/|SamsungBrowser|CriOS|; wv\)/.test(ua) && !isTV,
     wakeLock: 'wakeLock' in navigator,
     share: !!navigator.share,
     mediaSession: 'mediaSession' in navigator,

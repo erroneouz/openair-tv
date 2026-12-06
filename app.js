@@ -255,6 +255,7 @@ function attachNow(v, url, keep, onOk, onErr) {
 }
 let P = { hls: null, id: null, list: [], k: 0, tick: null, timer: null };
 function play(id, list) {
+  if (CAST.on) { stopHero(); stopMini(); stopHover(); $('#modal').classList.add('hide'); return castPlay(id, list); }
   const c = byId[id]; if (!c) return; stopHero(); stopMini(); stopHover(); $('#modal').classList.add('hide'); $('#modal').dataset.id = '';
   P.list = list?.length ? list : [id]; P.id = id;
   if (location.hash !== '#watch-' + id) history.replaceState(null, '', '#watch-' + id);
@@ -308,6 +309,10 @@ document.addEventListener('keydown', e => {
   const back = remoteBack(e), key = back ? 'Escape' : e.key, inInput = e.target.tagName === 'INPUT';
   if (inInput && !(D.spatialNav && /^Arrow(Up|Down)$/.test(key))) { if (key === 'Escape') { e.target.value = ''; e.target.blur(); route(); } return; }
   if (!$('#modal').classList.contains('hide') && key === 'Escape') { e.preventDefault(); stopMini(); $('#modal').dataset.id = ''; return $('#modal').classList.add('hide'); }
+  if (CAST.on && !$('#remote').classList.contains('hide')) {
+    const r = { Escape: () => $('#rmin').click(), ArrowRight: () => castStep(1), ArrowUp: () => castStep(1), ChannelUp: () => castStep(1), ArrowLeft: () => castStep(-1), ArrowDown: () => castStep(-1), ChannelDown: () => castStep(-1), ' ': () => $('#rplay').click(), MediaPlayPause: () => $('#rplay').click(), m: () => $('#rmute').click(), '+': () => vol(.05), '=': () => vol(.05), '-': () => vol(-.05) }[key];
+    if (r) { e.preventDefault(); r(); } return;
+  }
   if ($('#player').classList.contains('hide')) {
     if (key === '/') { e.preventDefault(); openSearch(); }
     else if (key === 'Escape' && (back || D.spatialNav) && (location.hash || '#home') !== '#home') { e.preventDefault(); history.length > 1 ? history.back() : location.hash = 'home'; }
@@ -418,7 +423,7 @@ function renderSettings() {
    <div class="btns"><input type="search" id="cf" placeholder="Filter countries" aria-label="Filter countries"><button class="btn sec" data-all="1">Show all</button><button class="btn sec" data-all="0">Hide all</button></div>
    <div class="clist">${ctys.map(c => `<div class="cl" data-n="${esc(c.n.toLowerCase())}"><label><input type="checkbox" data-hc="${esc(c.c)}"${s.hideC.includes(c.c) ? '' : ' checked'}> ${esc(c.f)} ${esc(c.n)}</label>${s.lang === 'eng' ? `<label class="al"><input type="checkbox" data-al="${esc(c.c)}"${s.addC.includes(c.c) ? ' checked' : ''}> all languages</label>` : ''}<small>${n[c.c] || 0}</small></div>`).join('')}</div></section>
   <section><h2>This device</h2><p class="meta">Detected: ${esc(Device.label)}. Performance: ${esc({ low: 'light mode', mid: 'standard', high: 'full' }[Device.tier])}${Device.saveData ? ', data saver on' : ''}. Video: ${D.preferNative ? 'built-in player' : 'hls.js'}.</p>
-   <p class="meta">Using: ${esc([D.hoverPreview && 'hover previews', D.heroVideo && 'billboard video', D.spatialNav && 'TV remote navigation', Device.can.pip && 'picture in picture', Device.can.airplay && 'AirPlay', Device.can.remote && !Device.can.airplay && 'Cast', Device.can.wakeLock && 'screen stays on while watching', Device.can.mediaSession && 'lock-screen controls', Device.can.share && 'share sheet'].filter(Boolean).join(', ') || 'basic playback')}.</p>
+   <p class="meta">Using: ${esc([D.hoverPreview && 'hover previews', D.heroVideo && 'billboard video', D.spatialNav && 'TV remote navigation', Device.can.pip && 'picture in picture', Device.can.airplay && 'AirPlay', Device.can.googleCast && 'Google Cast with phone remote', Device.can.wakeLock && 'screen stays on while watching', Device.can.mediaSession && 'lock-screen controls', Device.can.share && 'share sheet'].filter(Boolean).join(', ') || 'basic playback')}.</p>
    <div class="btns"><select data-dev="type" aria-label="Device type">${opt('', `Automatic (${{ phone: 'phone', tablet: 'tablet', desktop: 'computer', tv: 'TV' }[Device.detected]})`, !Device.override.type)}${[['phone', 'Phone'], ['tablet', 'Tablet'], ['desktop', 'Computer'], ['tv', 'TV']].map(([v, t]) => opt(v, t, Device.override.type === v)).join('')}</select>
    <select data-dev="saver" aria-label="Data saver">${opt('', 'Data saver: automatic', !Device.override.saver)}${opt('on', 'Data saver: on', Device.override.saver === 'on')}${opt('off', 'Data saver: off', Device.override.saver === 'off')}</select></div></section>
   <section><h2>Recommendations</h2><p class="meta">Everything OpenAir learns stays in this browser. ${Object.keys(st.plays).length} channels watched, ${Object.keys(st.rate).length} rated.</p>
@@ -506,10 +511,89 @@ if (Device.can.pip) {
 if (Device.can.airplay) {
   $('#pv').addEventListener('webkitplaybacktargetavailabilitychanged', e => $('#pcast').classList.toggle('hide', e.availability !== 'available'));
   $('#pcast').textContent = '📺 AirPlay'; $('#pcast').onclick = () => $('#pv').webkitShowPlaybackTargetPicker();
-} else if (Device.can.remote && Device.type !== 'tv') {
-  $('#pv').remote.watchAvailability(a => $('#pcast').classList.toggle('hide', !a)).catch(() => $('#pcast').classList.remove('hide'));
-  $('#pcast').onclick = () => $('#pv').remote.prompt().catch(() => toast('No cast device found, or this stream cannot be cast'));
+} else if (Device.can.googleCast) {
+  $('#pcast').classList.remove('hide'); $('#pcast').onclick = castStart;
+  $('#castb').classList.remove('hide'); $('#castb').onclick = () => CAST.on ? openRemote() : castStart();
 }
+
+/* ---------- Google Cast: the TV plays the stream itself; this device becomes the remote ----------
+   The Cast library is only downloaded (from Google) the first time someone taps Cast, or to rejoin a session. */
+const CAST = { on: false, id: null, list: [], k: 0, dev: '', rp: null, rc: null, ready: null };
+function castInit() {
+  return CAST.ready || (CAST.ready = new Promise((res, rej) => {
+    window.__onGCastApiAvailable = ok => {
+      if (!ok) return rej(new Error('Cast is not available in this browser'));
+      const ctx = cast.framework.CastContext.getInstance(), F = cast.framework;
+      ctx.setOptions({ receiverApplicationId: chrome.cast.media.DEFAULT_MEDIA_RECEIVER_APP_ID, autoJoinPolicy: chrome.cast.AutoJoinPolicy.ORIGIN_SCOPED });
+      CAST.rp = new F.RemotePlayer(); CAST.rc = new F.RemotePlayerController(CAST.rp);
+      ctx.addEventListener(F.CastContextEventType.SESSION_STATE_CHANGED, e => {
+        const S = F.SessionState;
+        if (e.sessionState === S.SESSION_STARTED || e.sessionState === S.SESSION_RESUMED) castOn(e.session);
+        else if (e.sessionState === S.SESSION_ENDED) castOff();
+      });
+      const E = F.RemotePlayerEventType;
+      CAST.rc.addEventListener(E.IS_PAUSED_CHANGED, remoteUI); CAST.rc.addEventListener(E.VOLUME_LEVEL_CHANGED, remoteUI); CAST.rc.addEventListener(E.IS_MUTED_CHANGED, remoteUI);
+      CAST.rc.addEventListener(E.PLAYER_STATE_CHANGED, () => {
+        const ms = ctx.getCurrentSession()?.getMediaSession();
+        if (CAST.rp.playerState === 'IDLE' && ms?.idleReason === 'ERROR' && CAST.id) castPlay(CAST.id, CAST.list, CAST.k + 1);   // that stream failed on the TV: try the next one
+        remoteUI();
+      });
+      const cur = ctx.getCurrentSession(); if (cur) castOn(cur);
+      res();
+    };
+    const s = document.createElement('script'); s.src = 'https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1';
+    s.onerror = () => { CAST.ready = null; rej(new Error('Could not load Cast')); }; document.head.appendChild(s);
+  }));
+}
+async function castStart() {
+  try { await castInit(); } catch (e) { return toast(e.message); }
+  cast.framework.CastContext.getInstance().requestSession().catch(e => { if (e !== 'cancel') toast('No TV found. Make sure it is on the same Wi-Fi.'); });
+}
+function castOn(session) {
+  const first = !CAST.on; CAST.on = true; CAST.dev = session.getCastDevice()?.friendlyName || 'your TV'; store.set('casting', 1);
+  $('#castb').classList.add('on'); $('#castb').setAttribute('aria-label', 'Casting to ' + CAST.dev);
+  if (!first) return;
+  if (P.id) { const id = P.id, list = P.list; closePlayer(); castPlay(id, list); }        // move what's playing here onto the TV
+  else { const m = session.getMediaSession()?.media; if (m?.customData?.id && byId[m.customData.id]) { CAST.id = m.customData.id; CAST.list = [CAST.id]; } toast('Connected to ' + CAST.dev + '. Pick a channel to watch it there.'); remoteUI(); }
+}
+function castOff() { CAST.on = false; CAST.id = null; store.set('casting', 0); $('#castb').classList.remove('on'); $('#remote').classList.add('hide'); $('#rbar').classList.add('hide'); }
+function castPlay(id, list, k = 0) {
+  const c = byId[id], session = window.cast && cast.framework.CastContext.getInstance().getCurrentSession(); if (!c || !session) return;
+  CAST.id = id; CAST.list = list?.length ? list : [id]; CAST.k = k;
+  const urls = c.s.map(s => s[0]).filter(u => u.startsWith('https:'));   // TVs refuse plain-http streams from the cast player
+  if (k >= urls.length) { toast(c.n + " can't be played on the TV right now"); return remoteUI(); }
+  const mi = new chrome.cast.media.MediaInfo(urls[k], 'application/x-mpegURL');
+  mi.streamType = chrome.cast.media.StreamType.LIVE; mi.customData = { id };
+  mi.metadata = Object.assign(new chrome.cast.media.GenericMediaMetadata(), { title: c.n, subtitle: ctyBy[c.c]?.n || '', images: c.l ? [new chrome.cast.Image(c.l)] : [] });
+  const rq = new chrome.cast.media.LoadRequest(mi); rq.autoplay = true;
+  const p = st.plays[id] = st.plays[id] || { n: 0, s: 0, t: 0 }; if (!k) { p.n++; p.t = Date.now(); save(); }
+  $('#rstat').textContent = 'Starting on ' + CAST.dev + '…'; openRemote();
+  session.loadMedia(rq).then(remoteUI, () => castPlay(id, list, k + 1));
+}
+function castStep(d) { if (CAST.list.length < 2) return toast('No other channel in this row'); const k = (CAST.list.indexOf(CAST.id) + d + CAST.list.length) % CAST.list.length; castPlay(CAST.list[k], CAST.list); }
+function openRemote() { if (!CAST.on) return; $('#remote').classList.remove('hide'); $('#rbar').classList.add('hide'); remoteUI(); $('#rplay').focus(); }
+function remoteUI() {
+  if (!CAST.on) return; const c = byId[CAST.id], rp = CAST.rp;
+  $('#rdev').textContent = 'Casting to ' + CAST.dev;
+  $('#rname').textContent = c ? flag(c) + ' ' + c.n : 'Nothing playing yet';
+  const g = c && guideFor(c), now = g?.find(p => p[0] <= Date.now() && p[1] > Date.now()), nxt = g?.find(p => p[0] > Date.now());
+  $('#rnow').textContent = now ? `Now: ${now[2]} (until ${hm(now[1])})${nxt ? ` · Next: ${nxt[2]}` : ''}` : '';
+  const l = $('#rlogo'); l.hidden = !c?.l; if (c?.l) l.src = c.l;
+  if (rp) { $('#rplay').textContent = rp.isPaused ? '▶' : '❚❚'; $('#rmute').textContent = rp.isMuted ? '🔇' : '🔈';
+    $('#rvol').textContent = Math.round((rp.volumeLevel ?? 1) * 100) + '%';
+    if (c && rp.playerState === 'PLAYING') $('#rstat').textContent = 'Playing on ' + CAST.dev; else if (rp.playerState === 'BUFFERING') $('#rstat').textContent = 'Loading on ' + CAST.dev + '…'; }
+  $('#rbname').textContent = c ? c.n : CAST.dev;
+  $('#rlist').innerHTML = CAST.list.length > 1 ? CAST.list.slice(0, 40).map(i => byId[i]).filter(Boolean).map(x => `<button class="rch${x.i === CAST.id ? ' on' : ''}" data-rch="${esc(x.i)}">${x.l ? `<img src="${esc(x.l)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}<span>${esc(x.n)}</span></button>`).join('') : '';
+}
+const vol = d => { const rp = CAST.rp; if (!rp) return; rp.volumeLevel = Math.min(1, Math.max(0, Math.round(((rp.volumeLevel ?? 1) + d) * 20) / 20)); CAST.rc.setVolumeLevel(); };
+$('#rplay').onclick = () => CAST.rc?.playOrPause(); $('#rmute').onclick = () => CAST.rc?.muteOrUnmute();
+$('#rvup').onclick = () => vol(.05); $('#rvdn').onclick = () => vol(-.05);
+$('#rnext').onclick = () => castStep(1); $('#rprev').onclick = () => castStep(-1);
+$('#rstop').onclick = () => { cast.framework.CastContext.getInstance().endCurrentSession(true); };
+$('#rmin').onclick = () => { $('#remote').classList.add('hide'); $('#rbar').classList.remove('hide'); };
+$('#rbopen').onclick = openRemote;
+$('#rlist').addEventListener('click', e => { const b = e.target.closest('[data-rch]'); if (b) castPlay(b.dataset.rch, CAST.list); });
+if (Device.can.googleCast && store.get('casting')) castInit().catch(() => {});   // rejoin a session that was running when the page was last open
 // Background tabs: stop previews (they cost CPU, battery and data); keep the screen-on lock only while visible.
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { stopHero(); stopHover(); stopMini(); }
