@@ -2,7 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0c0c10">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.json"><link rel="icon" href="icon.svg"><link rel="apple-touch-icon" href="icon.svg">
+<script src="device.js"></script>
 <title>OpenAir TV</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800&display=swap" rel="stylesheet">
@@ -130,6 +134,17 @@ main.flat{margin-top:0;padding-top:84px}
 #nowl{position:absolute;top:0;width:2px;background:var(--acc);z-index:1;pointer-events:none}
 @media(max-width:600px){#nav{display:none}#hero{height:62vh}#hero .txt{bottom:16%}main{margin-top:-40px}.btn{padding:10px 16px;font-size:16px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+/* device profiles (classes set by device.js before first paint) */
+#bar{padding-top:max(12px,env(safe-area-inset-top))}#pbot{padding-bottom:max(16px,env(safe-area-inset-bottom))}
+#ptop{padding-top:max(12px,env(safe-area-inset-top))}
+.tier-low *{transition:none!important}.tier-low .tile:hover,.tier-low .tile:focus-visible{box-shadow:none}
+.tier-low #hero video{display:none}
+.dev-tv{font-size:18px}.dev-tv .arrow{display:none}.dev-tv body{cursor:none}
+.dev-tv :focus{outline:4px solid var(--acc);outline-offset:3px}
+.dev-tv .tile:focus{transform:scale(1.1);z-index:4}
+.dev-tv .track{scroll-snap-type:none}
+.dev-tv #nav a{font-size:18px;padding:6px 4px}
+.dev-phone #pbot .btn{padding:10px 12px}
 </style>
 </head>
 <body>
@@ -153,10 +168,9 @@ main.flat{margin-top:0;padding-top:84px}
 <div id="perr" class="hide"></div>
 <div id="ptop"><button class="icon" id="pback" aria-label="Back">←</button><span class="live">LIVE</span><span id="pname"></span><span id="pstat"></span></div>
 <div id="pbot"><button class="btn sec" id="pprev">⏮ Prev</button><button class="btn sec" id="ptog">❚❚</button><button class="btn sec" id="pnext">Next ⏭</button>
-<button class="btn sec" id="pmute">Mute</button><button class="btn sec" id="plist">+ My List</button><button class="btn sec" id="pshare">Share</button><button class="btn sec" id="pfs" style="margin-left:auto">⛶ Full screen</button></div></div>
+<button class="btn sec" id="pmute">Mute</button><button class="btn sec" id="plist">+ My List</button><button class="btn sec" id="pshare">Share</button><button class="btn sec hide" id="ppip">⧉ Picture in picture</button><button class="btn sec hide" id="pcast">📺 Cast</button><button class="btn sec" id="pfs" style="margin-left:auto">⛶ Full screen</button></div></div>
 <div id="toast" class="hide"></div>
 
-<script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script>
 <script src="reco.js"></script>
 <script src="app.js"></script>
 </body>

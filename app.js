@@ -1,7 +1,8 @@
 {
 const $ = s => document.querySelector(s);
-const killVideo = v => { if (v) { v.pause(); v.removeAttribute('src'); v.load(); } };
+const killVideo = v => { if (v) { v._tok = null; v.pause(); v.removeAttribute('src'); v.load(); } };
 const esc = v => String(v ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+const D = Device.plan;
 const COLORS = ['#ff7a3d', '#3d8bfd', '#22c55e', '#eab308', '#a855f7', '#ec4899'];
 let CAT, byId = {}, ctyBy = {}, catBy = {}, prof = null, st = null, home = '', autoHome = '', GUIDE = {}, GIDX = null, gidxFail = 0, mini = null;
 
@@ -65,7 +66,7 @@ $('#me').addEventListener('click', showWho);
 const flag = c => ctyBy[c.c]?.f || '';
 function tile(c) {
   const p = st.plays[c.i], q = c.s[0][1];
-  return `<button class="tile" data-id="${esc(c.i)}" aria-label="${esc(c.n)}"><div class="bg">${c.l ? `<img loading="lazy" src="${esc(c.l)}" alt="" referrerpolicy="no-referrer">` : ''}<span class="ini"${c.l ? ' hidden' : ''}>${esc(c.n.slice(0, 2).toUpperCase())}</span></div>
+  return `<button class="tile" data-id="${esc(c.i)}" aria-label="${esc(c.n)}"><div class="bg">${c.l ? `<img loading="lazy" decoding="async" src="${esc(c.l)}" alt="" referrerpolicy="no-referrer">` : ''}<span class="ini"${c.l ? ' hidden' : ''}>${esc(c.n.slice(0, 2).toUpperCase())}</span></div>
   <span class="flag">${esc(flag(c))}</span>${q ? `<span class="badge">${esc(q)}</span>` : ''}<span class="cap">${esc(c.n)}</span>${p ? `<span class="prog" style="width:${Math.min(100, 20 + p.s / 36)}%"></span>` : ''}</button>`;
 }
 function row(title, list, sub = '') {
@@ -81,7 +82,7 @@ $('#main').addEventListener('click', e => {
   const ct = e.target.closest('[data-c]'); if (ct) location.hash = 'country-' + ct.dataset.c;
 });
 $('#main').addEventListener('contextmenu', e => { const t = e.target.closest('.tile'); if (t) { e.preventDefault(); info(t.dataset.id); } });
-let press; $('#main').addEventListener('pointerdown', e => { const t = e.target.closest('.tile'); if (t && e.pointerType === 'touch') press = setTimeout(() => { press = 'long'; info(t.dataset.id); }, 550); });
+let press; $('#main').addEventListener('pointerdown', e => { const t = e.target.closest('.tile'); if (t && e.pointerType === 'touch') press = setTimeout(() => { press = 'long'; navigator.vibrate?.(15); info(t.dataset.id); }, 550); });
 $('#main').addEventListener('pointerup', () => { if (press !== 'long') clearTimeout(press); });
 $('#main').addEventListener('click', e => { if (press === 'long') { e.stopImmediatePropagation(); press = null; } }, true);
 
@@ -101,17 +102,17 @@ function renderHome() {
   const top10 = all.filter(c => c.c === home && !Reco.hidden(c, st)).map(c => ({ c, q: Reco.quality(c) + (guideFor(c) ? .3 : 0) - .6 * (st.fail[c.i] || 0) })).sort((a, b) => b.q - a.q).slice(0, 10).map(x => x.c);
   let h = row('Continue watching', cont) + rowTop('Top 10 in ' + (ctyBy[home]?.n || 'your country') + ' today', top10) + row('Top picks for ' + prof.n, picks.slice(1).map(r => r.c));
   const fresh = all.filter(c => c.a && Date.now() - Date.parse(c.a) < 14 * 864e5);
-  h += row('New on OpenAir', Reco.rank(fresh, st, byId, home, 'rank', 30).map(r => r.c), 'added in the last 14 days');
+  h += row('New on OpenAir', Reco.rank(fresh, st, byId, home, 'rank', D.rowN).map(r => r.c), 'added in the last 14 days');
   h += personalRows(all, aff);
-  if (seed) h += row('Because you watched ' + seed.n, Reco.similar(seed, all, st));
+  if (seed) h += row('Because you watched ' + seed.n, Reco.similar(seed, all, st, D.rowN));
   if (st.list.length) h += row('My List', st.list.map(i => byId[i]).filter(Boolean));
-  const homeList = Reco.rank(all.filter(c => c.c === home), st, byId, home, 'rank', 30).map(r => r.c);
+  const homeList = Reco.rank(all.filter(c => c.c === home), st, byId, home, 'rank', D.rowN).map(r => r.c);
   h += row('Live in ' + (ctyBy[home]?.n || ''), homeList, ctyBy[home]?.f);
-  const cats = [...new Set([...aff.cat, 'news', 'movies', 'sports', 'music', 'kids', 'documentary', 'entertainment', 'series', 'animation', 'comedy'])].slice(0, 9);
-  for (const g of cats) h += row((aff.cat.includes(g) ? 'More ' : '') + (catBy[g]?.n || g), Reco.rank(all.filter(c => c.g.includes(g)), st, byId, home, 'picks', 30).map(r => r.c));
-  const ctys = [...new Set([...aff.cty.filter(c => c !== home), 'UK', 'FR', 'DE', 'IT', 'ES', 'IN', 'BR', 'JP', 'MX'])].slice(0, 6);
-  for (const k of ctys) if (ctyBy[k]) h += row('From ' + ctyBy[k].n, Reco.rank(all.filter(c => c.c === k), st, byId, home, 'rank', 30).map(r => r.c), ctyBy[k].f);
-  h += row('Around the world', Reco.rank(all.filter(c => c.c !== home), st, byId, home, 'picks', 30).map(r => r.c));
+  const cats = [...new Set([...aff.cat, 'news', 'movies', 'sports', 'music', 'kids', 'documentary', 'entertainment', 'series', 'animation', 'comedy'])].slice(0, D.catRows);
+  for (const g of cats) h += row((aff.cat.includes(g) ? 'More ' : '') + (catBy[g]?.n || g), Reco.rank(all.filter(c => c.g.includes(g)), st, byId, home, 'picks', D.rowN).map(r => r.c));
+  const ctys = [...new Set([...aff.cty.filter(c => c !== home), 'UK', 'FR', 'DE', 'IT', 'ES', 'IN', 'BR', 'JP', 'MX'])].slice(0, D.ctyRows);
+  for (const k of ctys) if (ctyBy[k]) h += row('From ' + ctyBy[k].n, Reco.rank(all.filter(c => c.c === k), st, byId, home, 'rank', D.rowN).map(r => r.c), ctyBy[k].f);
+  h += row('Around the world', Reco.rank(all.filter(c => c.c !== home), st, byId, home, 'picks', D.rowN).map(r => r.c));
   $('#main').innerHTML = h;
 }
 function personalRows(all, aff) {
@@ -121,7 +122,7 @@ function personalRows(all, aff) {
     const cty = aff.cty.find(k => all.some(c => c.c === k && c.g.includes(g)));
     const pool = all.filter(c => c.g.includes(g) && (!cty || c.c === cty));
     const title = tot > 600 && (o[sl] || 0) / tot > .4 ? `Your ${names[sl]} ${gn}` : cty ? `Your ${gn} from ${ctyBy[cty]?.n}` : `Your ${gn}`;
-    h += row(title, Reco.rank(pool, st, byId, home, 'picks', 30).map(r => r.c), 'from what you watch');
+    h += row(title, Reco.rank(pool, st, byId, home, 'picks', D.rowN).map(r => r.c), 'from what you watch');
   }
   return h;
 }
@@ -160,11 +161,11 @@ function search(q) {
 let hls0;
 function stopHero() { if (hls0) { hls0.destroy(); hls0 = null; } const v = $('#hv'); killVideo(v); v.classList.remove('live'); }
 function hero(r) {
-  stopHero(); if (!r) return; const c = r.c; hero.c = c;
+  stopHero(); if (!r) return; const c = r.c; hero.c = c; hero.r = r;
   const hl = $('#hlogo'); hl.onerror = () => hl.hidden = true; hl.hidden = !c.l; if (c.l) hl.src = c.l;
   $('#hwhy').textContent = why(r); $('#htitle').textContent = c.n;
   $('#hmeta').textContent = [ctyBy[c.c]?.f + ' ' + (ctyBy[c.c]?.n || ''), c.g.map(g => catBy[g]?.n || g).join(' · '), c.s[0][1]].filter(Boolean).join('  •  ');
-  const u = c.s.map(s => s[0]).find(okUrl); if (!u) return;
+  const u = c.s.map(s => s[0]).find(okUrl); if (!u || !D.heroVideo || document.hidden) return;
   attach($('#hv'), u, h => hls0 = h, () => $('#hv').classList.add('live'), () => {});
 }
 $('#hplay').addEventListener('click', () => hero.c && play(hero.c.i, [...document.querySelectorAll('#main .row .tile')].map(t => t.dataset.id)));
@@ -183,7 +184,7 @@ function info(id) {
   if (cur || nxt) $('#mcard').querySelector('h3').insertAdjacentHTML('afterend', `<p class="meta">${cur ? `<b>Now:</b> ${esc(cur[2])} <small>until ${hm(cur[1])}</small><br>` : ''}${nxt ? `<b>Next:</b> ${esc(nxt[2])} <small>${hm(nxt[0])}</small>` : ''}</p>`);
   const again = $('#modal').dataset.id === id, keep = again && mvKeep;
   $('#mcard').insertAdjacentElement('afterbegin', keep || Object.assign(document.createElement('video'), { id: 'mv', playsInline: true }));
-  if (SET().prev && !again) { const u = c.s.map(s => s[0]).find(okUrl); if (u) { stopMini(); const v = $('#mv'); v.muted = !SET().sound; attach(v, u, h => mini = h, () => v.classList.add('on'), () => {}); } }
+  if (SET().prev && D.infoPreview && !again) { const u = c.s.map(s => s[0]).find(okUrl); if (u) { stopMini(); const v = $('#mv'); v.muted = !SET().sound; attach(v, u, h => mini = h, () => v.classList.add('on'), () => {}); } }
   $('#modal').classList.remove('hide'); $('#modal').dataset.id = id; $('#mcard [data-play]').focus();
 }
 $('#modal').addEventListener('click', e => {
@@ -198,11 +199,18 @@ function toggleList(id) { const k = st.list.indexOf(id); k < 0 ? st.list.unshift
 /* ---------- player ---------- */
 const okUrl = u => !(location.protocol === 'https:' && u.startsWith('http:'));
 function attach(v, url, keep, onOk, onErr) {
-  const native = v.canPlayType('application/vnd.apple.mpegurl');
-  if (!url.includes('.m3u8') || native || !window.Hls?.isSupported()) {
+  if (url.includes('.m3u8') && !D.preferNative && !window.Hls) {    // hls.js still downloading
+    const tok = v._tok = {};   // cancelled if the video is stopped or reused before hls.js arrives
+    return Device.hlsReady.then(() => { if (v._tok === tok && v.isConnected) attachNow(v, url, keep, onOk, onErr); });
+  }
+  attachNow(v, url, keep, onOk, onErr);
+}
+function attachNow(v, url, keep, onOk, onErr) {
+  v._tok = null;
+  if (!url.includes('.m3u8') || D.preferNative || !window.Hls?.isSupported()) {
     v.src = url; v.onloadeddata = onOk; v.onerror = onErr; v.play().catch(() => {}); return;
   }
-  const h = new Hls({ lowLatencyMode: true, manifestLoadingMaxRetry: 1, levelLoadingMaxRetry: 1 }); keep(h);
+  const h = new Hls(D.hls); keep(h);
   h.on(Hls.Events.MANIFEST_PARSED, () => v.play().catch(() => {}));
   h.on(Hls.Events.FRAG_BUFFERED, function once() { h.off(Hls.Events.FRAG_BUFFERED, once); onOk(); });
   h.on(Hls.Events.ERROR, (_, d) => { if (d.fatal) onErr(); });
@@ -216,7 +224,7 @@ function play(id, list) {
   $('#player').classList.remove('hide'); $('#pname').textContent = flag(c) + ' ' + c.n;
   $('#plist').textContent = st.list.includes(id) ? '✓ My List' : '+ My List';
   const p = st.plays[id] = st.plays[id] || { n: 0, s: 0, t: 0 }; p.n++; p.t = Date.now(); save();
-  tryStream(c, 0); idle();
+  tryStream(c, 0); idle(); devPlay(c);
 }
 function tryStream(c, k) {
   if (P.hls) { P.hls.destroy(); P.hls = null; } clearTimeout(P.timer); clearInterval(P.tick);
@@ -241,7 +249,7 @@ function failed(c, mixed) {
 function step(d) { if (P.list.length < 2) return toast('No other channel in this row'); const k = (P.list.indexOf(P.id) + d + P.list.length) % P.list.length; play(P.list[k], P.list); }
 function closePlayer() {
   if (P.hls) { P.hls.destroy(); P.hls = null; } clearTimeout(P.timer); clearInterval(P.tick);
-  killVideo($('#pv')); P.id = null;
+  killVideo($('#pv')); P.id = null; devStop();
   $('#player').classList.add('hide'); if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   history.replaceState(null, '', '#' + (closePlayer.back || 'home')); route();
 }
@@ -250,17 +258,52 @@ $('#ptog').onclick = () => { const v = $('#pv'); v.paused ? v.play() : v.pause()
 $('#pv').addEventListener('play', () => $('#ptog').textContent = '❚❚'); $('#pv').addEventListener('pause', () => $('#ptog').textContent = '▶');
 $('#pmute').onclick = () => { const v = $('#pv'); v.muted = !v.muted; $('#pmute').textContent = v.muted ? 'Unmute' : 'Mute'; };
 $('#plist').onclick = () => { toggleList(P.id); $('#plist').textContent = st.list.includes(P.id) ? '✓ My List' : '+ My List'; };
-$('#pshare').onclick = () => { const u = location.href.split('#')[0] + '#watch-' + P.id; navigator.clipboard?.writeText(u).then(() => toast('Link copied'), () => toast(u)); };
+$('#pshare').onclick = () => { const u = location.href.split('#')[0] + '#watch-' + P.id;
+  if (Device.can.share && Device.can.touch) return navigator.share({ title: byId[P.id]?.n + ' on OpenAir TV', url: u }).catch(() => {});
+  navigator.clipboard?.writeText(u).then(() => toast('Link copied'), () => toast(u)); };
 $('#pfs').onclick = () => { const e = $('#player'); (document.fullscreenElement ? document.exitFullscreen() : e.requestFullscreen?.() || $('#pv').webkitEnterFullscreen?.())?.catch?.(() => {}); };
+document.addEventListener('fullscreenchange', () => { if (Device.type !== 'phone' || !Device.can.orientationLock) return; document.fullscreenElement ? screen.orientation.lock('landscape').catch(() => {}) : screen.orientation.unlock?.(); });
 function idle() { $('#player').classList.remove('idle'); clearTimeout(idle.h); idle.h = setTimeout(() => $('#player').classList.add('idle'), 3000); }
 ['mousemove', 'touchstart', 'keydown'].forEach(ev => $('#player').addEventListener(ev, idle));
+// TV remotes send GoBack/BrowserBack, or key codes 10009 (Samsung Tizen) and 461 (LG webOS), for Back.
+const remoteBack = e => ['GoBack', 'BrowserBack', 'Back'].includes(e.key) || e.keyCode === 10009 || e.keyCode === 461;
 document.addEventListener('keydown', e => {
-  if (e.target.tagName === 'INPUT') { if (e.key === 'Escape') { e.target.value = ''; e.target.blur(); route(); } return; }
-  if (!$('#modal').classList.contains('hide') && e.key === 'Escape') { stopMini(); $('#modal').dataset.id = ''; return $('#modal').classList.add('hide'); }
-  if ($('#player').classList.contains('hide')) { if (e.key === '/') { e.preventDefault(); openSearch(); } return; }
-  const k = { Escape: closePlayer, Backspace: closePlayer, ArrowRight: () => step(1), ArrowDown: () => step(1), ArrowLeft: () => step(-1), ArrowUp: () => step(-1), ' ': () => $('#ptog').click(), m: () => $('#pmute').click(), f: () => $('#pfs').click() }[e.key];
+  const back = remoteBack(e), key = back ? 'Escape' : e.key, inInput = e.target.tagName === 'INPUT';
+  if (inInput && !(D.spatialNav && /^Arrow(Up|Down)$/.test(key))) { if (key === 'Escape') { e.target.value = ''; e.target.blur(); route(); } return; }
+  if (!$('#modal').classList.contains('hide') && key === 'Escape') { e.preventDefault(); stopMini(); $('#modal').dataset.id = ''; return $('#modal').classList.add('hide'); }
+  if ($('#player').classList.contains('hide')) {
+    if (key === '/') { e.preventDefault(); openSearch(); }
+    else if (key === 'Escape' && (back || D.spatialNav) && (location.hash || '#home') !== '#home') { e.preventDefault(); history.length > 1 ? history.back() : location.hash = 'home'; }
+    else if (D.spatialNav && key.startsWith('Arrow')) {   // on TVs OK/Enter opens a dropdown; arrows move on
+      e.preventDefault(); spatial(key.slice(5).toLowerCase()); }
+    return;
+  }
+  const k = { Escape: closePlayer, Backspace: closePlayer, ArrowRight: () => step(1), ArrowDown: () => step(1), ArrowLeft: () => step(-1), ArrowUp: () => step(-1),
+    ChannelUp: () => step(1), ChannelDown: () => step(-1), MediaTrackNext: () => step(1), MediaTrackPrevious: () => step(-1),
+    ' ': () => $('#ptog').click(), MediaPlayPause: () => $('#ptog').click(), MediaPlay: () => $('#pv').play(), MediaPause: () => $('#pv').pause(),
+    Enter: () => D.spatialNav && !e.target.closest('button') && $('#ptog').click(), m: () => $('#pmute').click(), f: () => $('#pfs').click() }[key];
   if (k) { e.preventDefault(); k(); }
 });
+
+/* ---------- D-pad navigation for TVs: move focus to the nearest control in the arrow's direction ---------- */
+function spatial(dir) {
+  const layer = !$('#modal').classList.contains('hide') ? $('#modal') : !$('#who').classList.contains('hide') ? $('#who') : document;
+  const els = [...layer.querySelectorAll('button:not(.arrow),a[href],select,input')].filter(el => !el.closest('.hide,[hidden]') && el.getClientRects().length);
+  const cur = els.includes(document.activeElement) ? document.activeElement : null;
+  if (!cur) return (layer.querySelector('.tile,.prof,[data-play]') || els[0])?.focus();
+  const r = cur.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, horiz = dir === 'left' || dir === 'right';
+  let best = null, bestS = Infinity;
+  for (const el of els) {
+    if (el === cur) continue;
+    const b = el.getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2;
+    const main = { right: x - cx, left: cx - x, down: y - cy, up: cy - y }[dir];
+    if (main <= 4) continue;
+    const s = main + (horiz ? 3 : 0.6) * Math.abs(horiz ? y - cy : x - cx);
+    if (s < bestS) { bestS = s; best = el; }
+  }
+  if (!best) return;
+  best.focus({ preventScroll: true }); best.scrollIntoView({ block: horiz ? 'nearest' : 'center', inline: 'nearest', behavior: D.heroVideo ? 'smooth' : 'auto' });
+}
 
 /* ---------- search box, top bar, routing ---------- */
 function openSearch() { $('#q').classList.add('open'); $('#q').focus(); }
@@ -302,7 +345,7 @@ function stopMini() { if (mini) { mini.destroy(); mini = null; } killVideo($('#m
 let hov = { h: null, t: null, el: null };
 function stopHover() { clearTimeout(hov.t); if (hov.h) hov.h.destroy(); const v = hov.el?.querySelector('.hv'); if (v) { killVideo(v); v.remove(); } hov = { h: null, t: null, el: null }; }
 $('#main').addEventListener('pointerover', e => {
-  if (e.pointerType !== 'mouse' || !SET().prev) return;
+  if (e.pointerType !== 'mouse' || !SET().prev || !D.hoverPreview) return;
   const t = e.target.closest('.tile'); if (!t || t === hov.el) return;
   stopHover(); hov.el = t;
   hov.t = setTimeout(() => {
@@ -334,11 +377,16 @@ function renderSettings() {
   <section><h2>Countries</h2><p class="meta">${CAT.countries.length - s.hideC.length} of ${CAT.countries.length} shown.</p>
    <div class="btns"><input type="search" id="cf" placeholder="Filter countries" aria-label="Filter countries"><button class="btn sec" data-all="1">Show all</button><button class="btn sec" data-all="0">Hide all</button></div>
    <div class="clist">${ctys.map(c => `<label data-n="${esc(c.n.toLowerCase())}"><input type="checkbox" data-hc="${esc(c.c)}"${s.hideC.includes(c.c) ? '' : ' checked'}> ${esc(c.f)} ${esc(c.n)} <small>${n[c.c] || 0}</small></label>`).join('')}</div></section>
+  <section><h2>This device</h2><p class="meta">Detected: ${esc(Device.label)}. Performance: ${esc({ low: 'light mode', mid: 'standard', high: 'full' }[Device.tier])}${Device.saveData ? ', data saver on' : ''}. Video: ${D.preferNative ? 'built-in player' : 'hls.js'}.</p>
+   <p class="meta">Using: ${esc([D.hoverPreview && 'hover previews', D.heroVideo && 'billboard video', D.spatialNav && 'TV remote navigation', Device.can.pip && 'picture in picture', Device.can.airplay && 'AirPlay', Device.can.remote && !Device.can.airplay && 'Cast', Device.can.wakeLock && 'screen stays on while watching', Device.can.mediaSession && 'lock-screen controls', Device.can.share && 'share sheet'].filter(Boolean).join(', ') || 'basic playback')}.</p>
+   <div class="btns"><select data-dev="type" aria-label="Device type">${opt('', `Automatic (${{ phone: 'phone', tablet: 'tablet', desktop: 'computer', tv: 'TV' }[Device.detected]})`, !Device.override.type)}${[['phone', 'Phone'], ['tablet', 'Tablet'], ['desktop', 'Computer'], ['tv', 'TV']].map(([v, t]) => opt(v, t, Device.override.type === v)).join('')}</select>
+   <select data-dev="saver" aria-label="Data saver">${opt('', 'Data saver: automatic', !Device.override.saver)}${opt('on', 'Data saver: on', Device.override.saver === 'on')}${opt('off', 'Data saver: off', Device.override.saver === 'off')}</select></div></section>
   <section><h2>Recommendations</h2><p class="meta">Everything OpenAir learns stays in this browser. ${Object.keys(st.plays).length} channels watched, ${Object.keys(st.rate).length} rated.</p>
    <button class="btn sec" data-reset>Reset what OpenAir learned</button></section>
   <section><h2>Channel list</h2><p class="meta">${CAT.channels.length.toLocaleString()} channels, built ${esc(CAT.built)} from iptv-org. Refreshed automatically every day.</p></section></div>`;
 }
 $('#main').addEventListener('change', e => {
+  const dv = e.target.dataset.dev; if (dv) return Device.setOverride({ ...Device.override, [dv]: e.target.value || undefined });
   const k = e.target.dataset.s;
   if (k === 'home' || k === 'guide') { setSet({ [k]: e.target.value }); loadGuide(SET().guide || home); toast('Saved'); }
   else if (k) { setSet({ [k]: e.target.checked }); toast('Saved'); }
@@ -363,7 +411,7 @@ async function renderGuide() {
   const g = await loadGuide(cc); if (location.hash !== '#guide') return;
   const gl = Object.keys(GIDX || {}).filter(k => ctyBy[k]).sort((a, b) => ctyBy[a].n.localeCompare(ctyBy[b].n));
   const sel = `<select id="gsel" aria-label="Guide region">${gl.map(k => `<option value="${esc(k)}"${k === cc ? ' selected' : ''}>${esc(ctyBy[k].f + ' ' + ctyBy[k].n)}</option>`).join('')}</select>`;
-  const chans = g ? Reco.rank(ALL().filter(c => c.c === cc && g.ch[c.i]), st, byId, home, 'rank', 250).map(r => r.c) : [];
+  const chans = g ? Reco.rank(ALL().filter(c => c.c === cc && g.ch[c.i]), st, byId, home, 'rank', D.guideN).map(r => r.c) : [];
   if (!chans.length) { $('#main').innerHTML = `<h1 class="ptitle">TV guide</h1><div class="chips">${sel}</div><p class="empty">No guide for ${esc(ctyBy[cc]?.n || cc)} yet. Pick another region; the list grows as the daily update matches more channels.</p>`; return; }
   const px = PX(), T0 = Math.floor(Date.now() / 18e5) * 18e5 - 18e5, T1 = T0 + 12 * 36e5, W = (T1 - T0) / 6e4 * px;
   const x = t => Math.max(0, (t - T0) / 6e4 * px);
@@ -385,6 +433,43 @@ $('#main').addEventListener('click', e => {
   const on = p[0] <= Date.now() && p[1] > Date.now();
   $('#mcard').innerHTML = `<button class="icon x" data-x aria-label="Close">✕</button><div class="meta">${esc(c.n)} · ${hm(p[0])}–${hm(p[1])}${on ? ' · <span class="live">ON NOW</span>' : ''}</div><h3>${esc(p[2])}</h3>${p[3] ? `<p>${esc(p[3])}</p>` : ''}<div class="btns"><button class="btn play" data-play>▶ ${on ? 'Watch now' : 'Watch channel'}</button></div>`;
   $('#modal').dataset.id = id; $('#modal').classList.remove('hide');
+});
+
+/* ---------- device integrations: lock-screen controls, wake lock, picture-in-picture, AirPlay/Cast ---------- */
+let wake = null;
+const wakeOn = () => { if (Device.can.wakeLock && !wake && !document.hidden && P.id) navigator.wakeLock.request('screen').then(w => { wake = w; w.onrelease = () => wake = null; }).catch(() => {}); };
+const wakeOff = () => { wake?.release().catch(() => {}); wake = null; };
+$('#pv').addEventListener('playing', wakeOn); $('#pv').addEventListener('pause', wakeOff);
+if (Device.can.mediaSession) {
+  const ms = navigator.mediaSession, act = (a, f) => { try { ms.setActionHandler(a, f); } catch {} };
+  act('play', () => $('#pv').play()); act('pause', () => $('#pv').pause()); act('stop', closePlayer);
+  act('nexttrack', () => step(1)); act('previoustrack', () => step(-1));
+}
+function devPlay(c) {
+  if (Device.can.mediaSession) {
+    const now = guideFor(c)?.find(p => p[0] <= Date.now() && p[1] > Date.now());
+    navigator.mediaSession.metadata = new MediaMetadata({ title: now ? now[2] : c.n, artist: now ? c.n : ctyBy[c.c]?.n || '', album: 'OpenAir TV', artwork: c.l ? [{ src: c.l }] : [] });
+  }
+}
+function devStop() { wakeOff(); if (document.pictureInPictureElement) document.exitPictureInPicture().catch(() => {}); if (Device.can.mediaSession) navigator.mediaSession.metadata = null; }
+if (Device.can.pip) {
+  $('#ppip').classList.remove('hide');
+  $('#ppip').onclick = () => { const v = $('#pv');
+    if (document.pictureInPictureElement) return document.exitPictureInPicture().catch(() => {});
+    if (v.requestPictureInPicture) return v.requestPictureInPicture().catch(() => toast('Picture in picture is not available for this stream'));
+    v.webkitSetPresentationMode?.(v.webkitPresentationMode === 'picture-in-picture' ? 'inline' : 'picture-in-picture'); };
+}
+if (Device.can.airplay) {
+  $('#pv').addEventListener('webkitplaybacktargetavailabilitychanged', e => $('#pcast').classList.toggle('hide', e.availability !== 'available'));
+  $('#pcast').textContent = '📺 AirPlay'; $('#pcast').onclick = () => $('#pv').webkitShowPlaybackTargetPicker();
+} else if (Device.can.remote && Device.type !== 'tv') {
+  $('#pv').remote.watchAvailability(a => $('#pcast').classList.toggle('hide', !a)).catch(() => $('#pcast').classList.remove('hide'));
+  $('#pcast').onclick = () => $('#pv').remote.prompt().catch(() => toast('No cast device found, or this stream cannot be cast'));
+}
+// Background tabs: stop previews (they cost CPU, battery and data); keep the screen-on lock only while visible.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { stopHero(); stopHover(); stopMini(); }
+  else { if (!$('#hero').classList.contains('hide') && hero.r && $('#player').classList.contains('hide')) hero(hero.r); if (!$('#pv').paused) wakeOn(); }
 });
 
 /* ---------- start ---------- */
