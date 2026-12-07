@@ -82,6 +82,7 @@ main.flat{margin-top:0;padding-top:84px}
 .ov{position:fixed;inset:0;z-index:50;background:#000c;display:grid;place-items:center;padding:16px}
 .card{background:var(--bg2);border-radius:10px;width:min(620px,100%);max-height:90vh;overflow:auto;padding:24px;position:relative}
 .card .x{position:absolute;top:8px;right:8px}
+@media(hover:none){#modal{inset:0 0 auto;background:none;pointer-events:none;padding:8px;padding-top:max(8px,env(safe-area-inset-top))}#modal .card{pointer-events:auto;max-height:45vh;box-shadow:0 10px 30px #000e}}
 .card img{width:120px;aspect-ratio:16/10;object-fit:contain;background:#fff1;border-radius:8px;padding:8px}
 .card h3{font-size:28px;margin:10px 0 4px;line-height:1.1}
 .rate{display:flex;gap:8px;margin-top:14px}
@@ -91,6 +92,15 @@ main.flat{margin-top:0;padding-top:84px}
 #pbot{position:absolute;inset:auto 0 0;display:flex;align-items:center;gap:10px;padding:16px;background:linear-gradient(#0000,#000d);flex-wrap:wrap;transition:opacity .4s}
 #player.idle #ptop,#player.idle #pbot{opacity:0}
 #player.idle{cursor:none}
+#station{position:absolute;top:64px;right:16px;bottom:96px;width:min(340px,86vw);overflow:auto;background:#0c0c10e6;border:1px solid #fff2;border-radius:10px;padding:16px;z-index:2}
+#station .x{position:absolute;top:4px;right:4px;font-size:20px}
+.shead{display:flex;gap:12px;align-items:center;padding-right:36px}.shead img{width:64px;height:48px;object-fit:contain;background:#fff1;border-radius:6px}.shead h2{margin:0;font-size:20px;line-height:1.2}.shead .meta{margin:4px 0 0}
+#station h3{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);margin:18px 0 8px}
+.snow{background:var(--card);border-radius:8px;padding:12px;margin-top:14px}.snow b{display:block;font-size:17px;margin:2px 0 8px}.snow small{color:var(--mute);font-size:13px}.snow p{font-size:14px;color:var(--mute);margin:8px 0}
+.sbar{height:4px;background:#fff2;border-radius:2px}.sbar i{display:block;height:100%;background:var(--acc);border-radius:2px}
+.ssch{list-style:none;margin:0;padding:0}.ssch li{display:flex;gap:10px;padding:6px 0;border-bottom:1px solid #fff1;font-size:14px}.ssch time{color:var(--mute);min-width:48px}
+.sdial{display:grid;gap:6px}.sch{display:flex;gap:10px;align-items:center;background:var(--bg2);border:0;border-radius:6px;padding:8px;color:var(--ink);font:14px Outfit;text-align:left;min-height:44px}.sch img{width:40px;height:28px;object-fit:contain}.sch span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dev-phone #station{top:auto;bottom:0;right:0;left:0;width:auto;max-height:55vh;border-radius:12px 12px 0 0;background:var(--bg);z-index:3}
 #pname{font-size:20px;font-weight:600}
 #pstat{color:var(--mute);font-size:14px;margin-left:auto}
 .live{color:#fff;background:#e11d48;border-radius:3px;padding:0 6px;font-size:12px;font-weight:800}
@@ -175,7 +185,7 @@ main.flat{margin-top:0;padding-top:84px}
 <form id="addf" class="hide" style="margin-top:22px;display:flex;gap:8px;justify-content:center"><input id="addn" maxlength="16" placeholder="Profile name" aria-label="Profile name"><button class="btn play">Add</button></form></div></div>
 
 <header id="bar"><a class="logo" href="#home">Open<span>Air</span></a>
-<nav id="nav"><a href="#home" data-r="home">Home</a><a href="#countries" data-r="countries">Countries</a><a href="#categories" data-r="categories">Categories</a><a href="#guide" data-r="guide">TV guide</a><a href="#mylist" data-r="mylist">My List</a><a href="#birthday" data-r="birthday">🎉 Birthday</a></nav>
+<nav id="nav"><a href="#home" data-r="home">Home</a><a href="#countries" data-r="countries">Countries</a><a href="#categories" data-r="categories">Categories</a><a href="#guide" data-r="guide">TV guide</a><a href="#stations" data-r="stations">Stations</a><a href="#mylist" data-r="mylist">My List</a><a href="#birthday" data-r="birthday">🎉 Birthday</a></nav>
 <div id="right"><input id="q" type="search" placeholder="Channels, countries, genres" aria-label="Search"><button class="icon" id="qb" aria-label="Search">⌕</button><a class="icon" id="bdb" href="#birthday" aria-label="Birthday" style="text-decoration:none;display:grid;place-items:center">🎉</a><button class="icon hide" id="castb" aria-label="Cast to a TV">📺</button><a class="icon" href="#settings" aria-label="Settings" style="text-decoration:none;display:grid;place-items:center">⚙</a><button class="ava" id="me" aria-label="Switch profile"></button></div></header>
 
 <section id="hero" class="hide"><video id="hv" muted playsinline></video><div class="shade"></div>
@@ -187,9 +197,10 @@ main.flat{margin-top:0;padding-top:84px}
 
 <div id="player" class="hide"><video id="pv" playsinline autoplay></video>
 <div id="perr" class="hide"></div>
+<aside id="station" class="hide" aria-label="Station"></aside>
 <div id="ptop"><button class="icon" id="pback" aria-label="Back">←</button><span class="live">LIVE</span><span id="pname"></span><span id="pstat"></span></div>
 <div id="pbot"><button class="btn sec" id="pprev">⏮ Prev</button><button class="btn sec" id="ptog">❚❚</button><button class="btn sec" id="pnext">Next ⏭</button>
-<button class="btn sec" id="pmute">Mute</button><button class="btn sec" id="plist">+ My List</button><button class="btn sec" id="pshare">Share</button><button class="btn sec hide" id="ppip">⧉ Picture in picture</button><button class="btn sec hide" id="pcast">📺 Cast</button><button class="btn sec" id="pfs" style="margin-left:auto">⛶ Full screen</button></div></div>
+<button class="btn sec" id="pmute">Mute</button><button class="btn sec" id="plist">+ My List</button><button class="btn sec" id="pshare">Share</button><button class="btn sec hide" id="pstn">📡 Station</button><button class="btn sec hide" id="ppip">⧉ Picture in picture</button><button class="btn sec hide" id="pcast">📺 Cast</button><button class="btn sec" id="pfs" style="margin-left:auto">⛶ Full screen</button></div></div>
 <div id="remote" class="hide" role="dialog" aria-label="Remote"><div class="rc">
 <div class="rtop"><button class="icon" id="rmin" aria-label="Hide remote">⌄</button><span id="rdev"></span><button class="btn sec" id="rstop">Stop casting</button></div>
 <img id="rlogo" alt="" referrerpolicy="no-referrer"><h2 id="rname"></h2><p class="meta" id="rnow"></p><p class="meta" id="rstat"></p>

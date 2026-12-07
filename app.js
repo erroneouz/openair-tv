@@ -83,8 +83,12 @@ $('#main').addEventListener('click', e => {
   const ct = e.target.closest('[data-c]'); if (ct) location.hash = 'country-' + ct.dataset.c;
 });
 $('#main').addEventListener('contextmenu', e => { const t = e.target.closest('.tile'); if (t) { e.preventDefault(); info(t.dataset.id); } });
-let press; $('#main').addEventListener('pointerdown', e => { const t = e.target.closest('.tile'); if (t && e.pointerType === 'touch') press = setTimeout(() => { press = 'long'; navigator.vibrate?.(15); info(t.dataset.id); }, 550); });
-$('#main').addEventListener('pointerup', () => { if (press !== 'long') clearTimeout(press); });
+let press, press0; $('#main').addEventListener('pointerdown', e => { const t = e.target.closest('.tile'); if (t && e.pointerType === 'touch') press = setTimeout(() => { press = 'long'; navigator.vibrate?.(15); info(t.dataset.id); }, 550); });
+$('#main').addEventListener('pointerdown', e => { press0 = [e.clientX, e.clientY]; });
+const pressOff = () => { if (press !== 'long') clearTimeout(press); };
+['pointerup', 'pointercancel'].forEach(ev => $('#main').addEventListener(ev, pressOff));
+$('#main').addEventListener('pointermove', e => { if (press0 && Math.hypot(e.clientX - press0[0], e.clientY - press0[1]) > 10) pressOff(); });
+addEventListener('scroll', pressOff, { passive: true }); $('#main').addEventListener('scroll', pressOff, { capture: true, passive: true });
 $('#main').addEventListener('click', e => { if (press === 'long') { e.stopImmediatePropagation(); press = null; } }, true);
 
 /* ---------- connection check: every tile shown asks its streams once; tiles with no answer are hidden ---------- */
@@ -258,7 +262,7 @@ function play(id, list) {
   $('#player').classList.remove('hide'); $('#pname').textContent = flag(c) + ' ' + c.n;
   $('#plist').textContent = st.list.includes(id) ? '✓ My List' : '+ My List';
   const p = st.plays[id] = st.plays[id] || { n: 0, s: 0, t: 0 }; p.n++; p.t = Date.now(); save();
-  tryStream(c, 0); idle(); devPlay(c);
+  tryStream(c, 0); idle(); devPlay(c); station(c);
 }
 function tryStream(c, k) {
   if (P.hls) { P.hls.destroy(); P.hls = null; } clearTimeout(P.timer); clearInterval(P.tick);
@@ -283,7 +287,7 @@ function failed(c, mixed) {
 function step(d) { if (P.list.length < 2) return toast('No other channel in this row'); const k = (P.list.indexOf(P.id) + d + P.list.length) % P.list.length; play(P.list[k], P.list); }
 function closePlayer() {
   if (P.hls) { P.hls.destroy(); P.hls = null; } clearTimeout(P.timer); clearInterval(P.tick);
-  killVideo($('#pv')); P.id = null; devStop();
+  killVideo($('#pv')); P.id = null; devStop(); clearInterval(station.t); $('#station').classList.add('hide');
   $('#player').classList.add('hide'); if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   history.replaceState(null, '', '#' + (closePlayer.back || 'home')); route();
 }
@@ -361,12 +365,54 @@ function route() {
   else if (h === 'categories') renderCats();
   else if (h === 'settings') renderSettings();
   else if (h === 'guide') renderGuide();
+  else if (h === 'stations') renderStations();
   else if (h === 'birthday') $('#main').innerHTML = `<section class="bdpage"><img src="assets/birthday.jpg" alt=""><h1>Happy Birthday Darren <span aria-hidden="true">🎉</span></h1></section>`;
   else if (h === 'mylist') grid('My List', st.list.map(i => byId[i]).filter(Boolean), false, 'Add channels with + My List and they will wait for you here.');
   else if (h.startsWith('country-') && ctyBy[h.slice(8)]) { const c = ctyBy[h.slice(8)]; grid(c.f + ' ' + c.n, ALL().filter(x => x.c === c.c), true); }
   else { location.hash = 'home'; }
 }
 addEventListener('hashchange', () => { if (!location.hash.startsWith('#watch-') && !$('#player').classList.contains('hide')) { closePlayer(); return; } route(); });
+
+/* ---------- stations: channels on air 24/7 get a station panel in the player and their own page ---------- */
+const is247 = c => c.s.some(s => !s[2]);
+station.closed = Device.type === 'phone';
+function station(c) {
+  const el = $('#station'); clearInterval(station.t);
+  $('#pstn').classList.toggle('hide', !is247(c));
+  if (!is247(c)) return el.classList.add('hide');
+  el.classList.toggle('hide', station.closed);
+  const cty = ctyBy[c.c]?.n || '', dial = Reco.rank(ALL().filter(x => x.c === c.c && x.i !== c.i && is247(x) && playable(x) && liveOk(x.i) !== false), st, byId, home, 'rank', 12).map(r => r.c);
+  el.dataset.list = [c.i, ...dial.map(x => x.i)].join('\n');
+  el.innerHTML = `<button class="icon x" data-sx aria-label="Close station panel">✕</button>
+  <div class="shead">${c.l ? `<img src="${esc(c.l)}" alt="" referrerpolicy="no-referrer">` : ''}<div><h2>${esc(c.n)}</h2><p class="meta"><span class="live">LIVE 24/7</span> ${esc(flag(c))} ${esc(cty)} · <span id="sclock"></span></p></div></div>
+  <div id="snow"></div><div id="slater"></div>
+  ${dial.length ? `<h3>Also on air${cty ? ' in ' + esc(cty) : ''}</h3><div class="sdial">${dial.map(x => `<button class="sch" data-sid="${esc(x.i)}">${x.l ? `<img src="${esc(x.l)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}<span>${esc(x.n)}</span></button>`).join('')}</div>` : ''}`;
+  const draw = () => {
+    if (P.id !== c.i) return clearInterval(station.t);
+    const now = Date.now(), g = guideFor(c) || [], cur = g.find(p => p[0] <= now && p[1] > now), nxt = g.find(p => p[0] >= now && p !== cur);
+    const later = g.filter(p => p[0] > now && p !== nxt && new Date(p[0]).toDateString() === new Date(now).toDateString()).slice(0, 12);
+    $('#sclock').textContent = hm(now);
+    $('#snow').innerHTML = cur ? `<div class="snow"><small>NOW · ${hm(cur[0])}–${hm(cur[1])}</small><b>${esc(cur[2])}</b><div class="sbar"><i style="width:${Math.round((now - cur[0]) / (cur[1] - cur[0]) * 100)}%"></i></div>${cur[3] ? `<p>${esc(cur[3])}</p>` : ''}${nxt ? `<small>NEXT · ${hm(nxt[0])} ${esc(nxt[2])}</small>` : ''}</div>`
+      : `<p class="meta">${GUIDE[c.c] ? 'No programme guide for this station.' : 'Loading the programme guide…'}</p>`;
+    $('#slater').innerHTML = later.length ? `<h3>Later today</h3><ol class="ssch">${later.map(p => `<li><time>${hm(p[0])}</time><span>${esc(p[2])}</span></li>`).join('')}</ol>` : '';
+  };
+  draw(); station.t = setInterval(draw, 3e4);
+  if (!GUIDE[c.c]) loadGuide(c.c).then(draw);
+}
+$('#station').addEventListener('click', e => {
+  if (e.target.closest('[data-sx]')) { station.closed = true; $('#station').classList.add('hide'); return; }
+  const b = e.target.closest('[data-sid]'); if (b) play(b.dataset.sid, $('#station').dataset.list.split('\n'));
+});
+$('#pstn').onclick = () => { station.closed = $('#station').classList.toggle('hide'); };
+function renderStations() {
+  const all = ALL().filter(c => is247(c) && playable(c)), rank = l => Reco.rank(l, st, byId, home, 'rank', D.rowN).map(r => r.c);
+  let h = `<h1 class="ptitle">Stations</h1><p class="empty" style="padding-top:0">${all.length} channels on air around the clock</p>`;
+  if (ctyBy[home]) h += row('Stations in ' + ctyBy[home].n, rank(all.filter(c => c.c === home)), ctyBy[home].f);
+  const count = k => { const n = {}; for (const c of all) for (const v of [].concat(k(c))) if (v) n[v] = (n[v] || 0) + 1; return Object.keys(n).sort((a, b) => n[b] - n[a]); };
+  for (const g of count(c => c.g).slice(0, D.catRows)) h += row((catBy[g]?.n || g) + ' stations', rank(all.filter(c => c.g.includes(g))));
+  for (const k of count(c => c.c).filter(k => k !== home && ctyBy[k]).slice(0, D.ctyRows)) h += row('Stations from ' + ctyBy[k].n, rank(all.filter(c => c.c === k)), ctyBy[k].f);
+  $('#main').innerHTML = h;
+}
 
 /* ---------- TV guide data (built daily into data/guide/CC.json) ---------- */
 const guideFor = c => GUIDE[c.c]?.ch?.[c.i] || null;
