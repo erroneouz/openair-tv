@@ -24,6 +24,37 @@ for c in ch:
     ss = sorted(streams[c['id']], key=lambda x: (not x[0].startswith('https'), x[2], -int((x[1] or '0p').rstrip('pi') or 0)))
     out.append({'i': c['id'], 'n': c['name'], 'c': c.get('country') or '', 'g': c.get('categories') or [],
                 'la': sorted(set(langs.get(c['id']) or allf.get(c['id']) or clang.get(c.get('country'), []))), 'l': logo.get(c['id'], ''), 'w': w if (w := c.get('website') or '').lower().startswith(('http://', 'https://')) else '', 's': ss[:4]})
+# Second public playlist (SRC_DIR/extra.m3u8, optional): add channels the list above does not have.
+# Known = same stream address, same channel id or same name. Video-site links are skipped (the player cannot play them).
+xp = os.path.join(src, 'extra.m3u8')
+if os.path.exists(xp):
+    import re
+    norm = lambda s: re.sub(r'[^a-z0-9]', '', s.lower())
+    known_u = {s[0].strip() for o in out for s in o['s']}
+    known_i = {o['i'].lower() for o in out}
+    known_n = {norm(o['n']) for o in out}
+    cname = {norm(x['name']): x['code'] for x in co}
+    codes = {x['code'] for x in co}
+    add, inf, added, skipped = {}, None, 0, 0
+    for line in open(xp, encoding='utf-8', errors='ignore').read().splitlines():
+        if line.startswith('#EXTINF'): inf = line; continue
+        if not line.strip() or line.startswith('#') or not inf: continue
+        u, a, inf = line.strip(), inf, None
+        attr = lambda k: (re.search(k + r'="([^"]*)"', a) or [None, ''])[1].strip()
+        name = re.sub(r'[ⒼⓈⓎ]', '', a.rsplit(',', 1)[-1]).strip()
+        base = re.sub(r'\s*[\(\[].*', '', name).strip() or name
+        tid = attr('tvg-id').split('@')[0]
+        if u in known_u or (tid and tid.lower() in known_i) or norm(base) in known_n: continue
+        if not u.lower().startswith(('http://', 'https://')) or re.search(r'youtube\.com|youtu\.be', u): skipped += 1; continue
+        grp = attr('group-title'); cc = attr('tvg-country').upper()[:2]
+        cc = cc if cc in codes else cname.get(norm(re.sub(r'^vod\s+', '', grp.split('/')[-1], flags=re.I)), '')
+        key = tid.lower() or 'x-' + norm(base)
+        if key in add: add[key]['s'].append([u, '', 0]); continue
+        add[key] = {'i': tid or 'x-' + norm(base), 'n': base, 'c': cc, 'g': ['movies'] if grp.lower().startswith('vod') else [],
+                    'la': sorted(set(clang.get(cc, []))), 'l': attr('tvg-logo'), 'w': '', 's': [[u, '', 0]]}
+        known_u.add(u)
+    for o in add.values(): o['s'] = o['s'][:4]; out.append(o); added += 1
+    print(f"second playlist: added {added} channels, skipped {skipped} video-site links")
 # first-seen dates: data/first_seen.json (id -> date). With no earlier file every channel is a baseline
 # (no "new" flood on the first run). Channels first seen within 30 days carry "a" (added) for the "New" row.
 today = __import__('datetime').date.today().isoformat()

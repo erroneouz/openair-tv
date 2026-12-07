@@ -87,6 +87,38 @@ let press; $('#main').addEventListener('pointerdown', e => { const t = e.target.
 $('#main').addEventListener('pointerup', () => { if (press !== 'long') clearTimeout(press); });
 $('#main').addEventListener('click', e => { if (press === 'long') { e.stopImmediatePropagation(); press = null; } }, true);
 
+/* ---------- connection check: every tile shown asks its streams once; tiles with no answer are hidden ---------- */
+const LIVE = (() => { try { return JSON.parse(sessionStorage.getItem('oa-live') || '{}'); } catch { return {}; } })();
+const liveOk = id => { const r = LIVE[id]; return !r || Date.now() - r[1] > 20 * 6e4 ? null : r[0]; };
+async function reach(url) {
+  const go = mode => { const ac = new AbortController(), t = setTimeout(() => ac.abort(), 5000); return fetch(url, { mode, cache: 'no-store', signal: ac.signal }).finally(() => clearTimeout(t)); };
+  try { return (await go('cors')).ok; }
+  catch { if (!D.preferNative) return false; try { await go('no-cors'); return true; } catch { return false; } }   // native players do not need cross-site permission
+}
+const liveQ = [], liveBusy = new Set(); let liveRun = 0;
+function liveHide(id) {
+  document.querySelectorAll(`#main .tile[data-id="${CSS.escape(id)}"]`).forEach(t => {
+    (t.closest('.tn') || t).hidden = true;
+    const r = t.closest('.row'); if (r && ![...r.querySelectorAll('.tile')].some(x => !(x.closest('.tn') || x).hidden)) r.hidden = true;
+  });
+}
+function livePump() {
+  while (liveRun < 6 && liveQ.length) {
+    const c = byId[liveQ.shift()]; if (!c) continue; liveRun++;
+    (async () => { let ok = false; for (const u of c.s.map(s => s[0]).filter(okUrl)) if ((ok = await reach(u))) break; return ok; })()
+      .then(ok => { LIVE[c.i] = [ok, Date.now()]; try { sessionStorage.setItem('oa-live', JSON.stringify(LIVE)); } catch {} if (!ok) liveHide(c.i); })
+      .finally(() => { liveBusy.delete(c.i); liveRun--; livePump(); });
+  }
+}
+function liveScan() {
+  document.querySelectorAll('#main .tile[data-id]').forEach(t => {
+    const id = t.dataset.id, ok = liveOk(id);
+    if (ok === false) liveHide(id); else if (ok === null && !liveBusy.has(id)) { liveBusy.add(id); liveQ.push(id); }
+  });
+  livePump();
+}
+let liveT; new MutationObserver(() => { clearTimeout(liveT); liveT = setTimeout(liveScan, 50); }).observe($('#main'), { childList: true, subtree: true });
+
 /* ---------- pages ---------- */
 const playable = c => (st.fail[c.i] || 0) < 2;
 function why(r) {

@@ -16,6 +16,7 @@ jobs:
         run: |
           mkdir -p /tmp/api
           for f in channels streams countries categories logos feeds; do curl -sfL -o /tmp/api/$f.json https://iptv-org.github.io/api/$f.json; done
+          curl -sfL -o /tmp/api/extra.m3u8 https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8 || echo "second playlist not downloaded"
       - name: Build channel catalog
         run: python3 -I tools/build_data.py /tmp/api
       - name: Build TV guides (all countries)
