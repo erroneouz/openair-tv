@@ -17,7 +17,7 @@
    COLOUR and TYPE: near-black ground, white text, one ember-orange accent; Outfit.
    LAYOUT: top bar, billboard, horizontal rows; grids for browse pages; one column under 600px. */
 :root{color-scheme:dark;--bg:#0c0c10;--bg2:#17171d;--card:#202029;--ink:#f4f4f6;--mute:#a3a3ad;--acc:#ff7a3d;--ok:#4ade80}
-*{box-sizing:border-box;min-width:0}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Outfit,system-ui,sans-serif;overflow-x:clip}
 a{color:inherit}button{font:inherit;color:inherit;cursor:pointer}
 button:focus-visible,a:focus-visible,input:focus-visible,.tile:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
@@ -59,7 +59,7 @@ main.flat{margin-top:0;padding-top:84px}
 .shelf:hover .arrow{opacity:1}.arrow.l{left:0}.arrow.r{right:0}
 @media(hover:none){.arrow{display:none}}
 .tile{flex:0 0 clamp(150px,17vw,250px);scroll-snap-align:start;position:relative;aspect-ratio:16/9;border-radius:6px;background:var(--card);overflow:hidden;cursor:pointer;transition:transform .25s,box-shadow .25s;border:0;padding:0;text-align:left}
-.tile:hover,.tile:focus-visible{transform:scale(1.08);z-index:4;box-shadow:0 10px 30px #000c}
+.tile:focus-visible{transform:scale(1.08);z-index:4;box-shadow:0 10px 30px #000c}@media(hover:hover){.tile:hover{transform:scale(1.08);z-index:4;box-shadow:0 10px 30px #000c}}
 .tile .bg{position:absolute;inset:0;display:grid;place-items:center;padding:14% 18% 26%}
 .tile img{max-width:100%;max-height:100%;object-fit:contain;filter:drop-shadow(0 2px 6px #0008)}
 .tile .ini{font-size:30px;font-weight:800;color:#fffc}
